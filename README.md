@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Blinkr. Small enough for a floppy disk. Smart enough to skip YouTube ads." width="100%">
+  <img src="docs/banner.svg" alt="Blinkr. Small enough for a floppy disk. Smart enough to skip [Y]Tube ads." width="100%">
 </p>
 
 <p align="center">
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip">Download</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
-  <a href="#youtube-without-the-ads">YouTube ads</a> ·
+  <a href="#youtube-without-the-ads">[Y]Tube ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
   <a href="#one-file-three-lanes">Fast downloads</a> ·
   <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
@@ -13,11 +13,11 @@
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
-**Small enough for a floppy disk. Smart enough to skip YouTube ads.** Blinkr is a portable web browser for Windows.
+**Small enough for a floppy disk. Smart enough to skip [Y]Tube ads.** Blinkr is a portable web browser for Windows.
 
 - **Floppy-disk small.** The whole download is 1.4 MB. A floppy disk held 1.44.
 - **Pocket portable.** One exe, nothing to install. It lives in any folder or on a USB stick.
-- **Skips YouTube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
+- **Skips [Y]Tube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
 - **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of Windows.
 - **Multithreaded downloads.** Up to three connections pull one large file, when the site allows it.
 
@@ -45,9 +45,9 @@ folder can't be written to, Blinkr keeps its data in `%LOCALAPPDATA%\Blinkr` ins
 Blinkr takes the ads out before the video starts, so you press play and watch. There is nothing to add or set up.
 
 It works the way Brave does. The engine is [Brave's own open-source one](https://github.com/brave/adblock-rust), and the
-rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when YouTube changes
+rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when [Y]Tube changes
 something, the fix can reach you without a new version of Blinkr. The same lists block ads and trackers on other sites.
-YouTube's "Experiencing interruptions?" note, its answer to a blocked ad, is hidden too.
+[Y]Tube's "Experiencing interruptions?" note, its answer to a blocked ad, is hidden too.
 
 Both parts have a switch in Settings > Privacy. YouTube works against ad blockers, so an ad may still get through at times
 (see [Good to know](#good-to-know)).
@@ -186,11 +186,11 @@ flowchart LR
 - Blinkr is young, and version 0.6.2 has been tested on a Windows emulator, not yet on many real PCs. If something
   breaks on yours, please open an issue.
 - It has no extensions, accounts, sync, automatic updates or languages other than English.
-- YouTube works against ad blockers and does not allow skipping its ads. The feature was tested on a copy of YouTube's page
+- [Y]Tube works against ad blockers and does not allow skipping its ads. The feature was tested on a copy of [Y]Tube's page
   structure, not on the live site, so an ad may get through, a video may start late, or YouTube may show a warning. In
   Settings > Privacy you can update the lists or turn the feature off.
 - The filter lists come from GitHub after the first start and are checked every six hours. uBlock Origin's lists can change
-  how scripts on a site run, YouTube for example. That is how fixes arrive quickly, and it means trusting that project.
+  how scripts on a site run, [Y]Tube for example. That is how fixes arrive quickly, and it means trusting that project.
 - WebView2 has no official DNS setting, so Blinkr writes your choice into the engine's own file. A future WebView2 update
   could affect that, and the engine ignores the choice on company-managed PCs and with Windows parental controls.
 - Private windows and Blink tabs keep traces off your PC. They don't make you anonymous to websites or your network.
