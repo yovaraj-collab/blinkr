@@ -106,8 +106,8 @@ Stargaze is the one at the top of this page. Twelve theme colours go with them, 
 1. Download the zip from [Releases](../../releases/latest) and unzip it into a folder you can write to.
 2. Open `Blinkr.exe`. A four-page tour asks for a look, a DNS service, a Home page and your name.
 
-You need 64-bit Windows 10 or 11. The exe is not code-signed, so SmartScreen may warn you the first time: choose
-**More info**, then **Run anyway**.
+You need 64-bit Windows 10 or 11. The exe is signed with my own certificate, which Windows does not know, so
+SmartScreen may warn you the first time: choose **More info**, then **Run anyway**.
 
 If you made Blinkr your default browser, press Remove in Settings > General before you delete it.
 
