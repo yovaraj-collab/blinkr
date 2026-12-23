@@ -108,17 +108,6 @@ flowchart LR
 - **The engine starts late.** Until you open a site, no WebView2 process is running.
 - **Reopened tabs cost almost nothing.** Each is only a title and an address until you click it.
 
-| File | Job |
-| --- | --- |
-| [`src/main.rs`](src/main.rs) | Start-up, window, keyboard |
-| [`src/app.rs`](src/app.rs) | Tabs, state and events |
-| [`src/ui.rs`](src/ui.rs) | Layout, painting, menus, settings, tour |
-| [`src/web.rs`](src/web.rs) | Everything that talks to WebView2 |
-| [`src/gfx.rs`](src/gfx.rs), [`src/scene.rs`](src/scene.rs) | Drawing, icons and wallpapers |
-| [`src/store.rs`](src/store.rs) | Saved files, DNS list, blocked domains |
-| [`src/shell.rs`](src/shell.rs) | The default browser entry in Windows |
-| [`src/reader.js`](src/reader.js), [`src/float.js`](src/float.js) | Reader mode and picture-in-picture |
-
 ## Good to know
 
 - Blinkr is young, and version 0.5.0 has been tested on a Windows emulator, not yet on many real PCs. If something
