@@ -7,7 +7,6 @@
   <a href="#take-it-with-you">Portable</a> ·
   <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
   <a href="#how-it-fits-in-1-mb">How it works</a> ·
-  <a href="#build-it">Build it</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
@@ -131,34 +130,6 @@ flowchart LR
 - **The engine starts late.** On Blinkr's own pages, before any site is open, no WebView2 process is running.
 - **Reopened tabs cost almost nothing.** Each is only a title and an address until you click it.
 
-| File | Job |
-| --- | --- |
-| [`src/main.rs`](src/main.rs) | Start-up, window, keyboard |
-| [`src/app.rs`](src/app.rs) | Tabs, state and events |
-| [`src/ui.rs`](src/ui.rs) | Layout, painting, menus, settings, tour |
-| [`src/web.rs`](src/web.rs) | Everything that talks to WebView2 |
-| [`src/gfx.rs`](src/gfx.rs), [`src/scene.rs`](src/scene.rs) | Drawing, icons and wallpapers |
-| [`src/store.rs`](src/store.rs) | Saved files, DNS list, blocked domains |
-| [`src/shell.rs`](src/shell.rs) | The default browser entry in Windows |
-| [`src/reader.js`](src/reader.js), [`src/float.js`](src/float.js), [`src/youtube.js`](src/youtube.js) | Reader mode, picture-in-picture, YouTube ads |
-
-## Build it
-
-On Windows, install [Rust](https://rustup.rs) with the Visual C++ build tools, then:
-
-```sh
-cargo build --release
-```
-
-On Linux (Debian or Ubuntu), build the Windows exe with MinGW:
-
-```sh
-sudo apt install mingw-w64
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --target x86_64-pc-windows-gnu
-```
-
-The name, tagline, author and copyright are all in [`brand.txt`](brand.txt).
 
 ## Good to know
 
