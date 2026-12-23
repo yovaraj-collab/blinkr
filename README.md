@@ -6,7 +6,6 @@
   <b><a href="../../releases/latest">Download</a></b> ·
   <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
   <a href="#how-it-fits-in-1-mb">How it works</a> ·
-  <a href="#build-it">Build it</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
