@@ -331,7 +331,8 @@ pub fn site_script(host: &str) -> String {
 
 /// For YouTube, where being too late would show the ad. It is therefore there before any page opens.
 pub fn youtube_script() -> String {
-    if loaded() { script(&YOUTUBE) } else { include_str!("youtube.js").into() }
+    let ads = if loaded() { script(&YOUTUBE) } else { include_str!("youtube.js").into() };
+    ads + "\n" + include_str!("note.js")
 }
 
 /// The page tells which classes and ids it uses, one per line as ".name" or "#name". Gives back what to hide.

@@ -45,6 +45,8 @@ pub const TIMER_DL: usize = 3;
 pub const TIMER_ENGINE: usize = 4;
 /// The pointer has rested on something, so say what it is.
 pub const TIMER_TIP: usize = 5;
+/// The card about a finished download has been up long enough.
+pub const TIMER_CARD: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cmd {
@@ -91,6 +93,10 @@ pub enum Ev {
     DlTick,
     EngineWait,
     Tip,
+    /// The card about finished downloads: its time is up, the pointer moved on it or left, it was clicked.
+    CardTime,
+    CardMove(Option<(i32, i32)>),
+    CardDown(i32, i32),
     /// A DNS server was picked, by its place in the list.
     DnsPick(usize),
     /// Restart the engine if it is not using the chosen DNS yet.
@@ -113,6 +119,10 @@ pub enum Ev {
     Suggest(i32),
     QuitNow,
 }
+
+/// Parts of the card about finished downloads.
+#[derive(Clone, Copy, PartialEq)]
+pub enum CardHit { Open, Folder, Close, Body }
 
 pub enum Act {
     MainMenu(i32, i32),
@@ -228,6 +238,11 @@ pub struct App {
     hwnd: HWND,
     edit: HWND,
     drop: HWND,
+    card: HWND,
+    /// Files that finished since the card came up. Empty: there is no card.
+    ended: Vec<String>,
+    card_on: bool,
+    card_hot: Option<CardHit>,
     tip: HWND,
     dir: PathBuf,
     engine_dir: PathBuf,
@@ -392,7 +407,7 @@ fn fault(e: &windows::core::Error) -> String {
 }
 
 impl App {
-    pub fn new(hwnd: HWND, edit: HWND, drop: HWND, tip: HWND, dir: PathBuf, engine_dir: PathBuf, private: bool, dpi: i32) -> Self {
+    pub fn new(hwnd: HWND, edit: HWND, drop: HWND, card: HWND, tip: HWND, dir: PathBuf, engine_dir: PathBuf, private: bool, dpi: i32) -> Self {
         let mut set: Settings = load(&dir, "settings.json").unwrap_or_default();
         set.engine = set.engine.min(ENGINES.len() - 1);
         set.dns = set.dns.min(DNS_OWN);
@@ -414,7 +429,7 @@ impl App {
             .map(|d| Dl { tab: 0, op: None, state: if d.note.is_empty() { DlState::Done } else { DlState::Failed("") }, total: d.bytes, speed: 0, d })
             .collect();
         let mut a = Self {
-            hwnd, edit, drop, tip, engine_dir, private, set,
+            hwnd, edit, drop, card, ended: vec![], card_on: false, card_hot: None, tip, engine_dir, private, set,
             fault: String::new(),
             history: if private { vec![] } else { load(&dir, "history.json").unwrap_or_default() },
             history_dirty: false,
@@ -1104,6 +1119,7 @@ impl App {
 
     /// Make the child windows (address box, web pages) match the state.
     fn sync(&mut self) {
+        self.place_card();
         if self.minimized || self.tabs.is_empty() {
             return;
         }
@@ -1361,6 +1377,7 @@ impl App {
             }
             Ev::Moved => {
                 self.hide_suggest();
+                self.place_card();
                 if let Some(v) = self.tabs.get(self.active).and_then(|t| t.view.as_ref()) {
                     v.moved();
                 }
@@ -1382,6 +1399,22 @@ impl App {
                 return false;
             }
             Ev::Tick => return self.tick(),
+            Ev::CardTime => {
+                // Not while the pointer is on it.
+                if self.card_hot.is_none() {
+                    self.close_card();
+                }
+                return false;
+            }
+            Ev::CardMove(at) => {
+                let hot = at.map(|(x, y)| self.card_at(x, y));
+                if hot != self.card_hot {
+                    self.card_hot = hot;
+                    let _ = unsafe { InvalidateRect(Some(self.card), None, false) };
+                }
+                return false;
+            }
+            Ev::CardDown(x, y) => self.card_click(x, y),
             Ev::Spin => {
                 self.spin = (self.spin + 14.0) % 360.0;
                 let (l, all) = (self.layout(), self.client());
@@ -1716,7 +1749,7 @@ impl App {
     }
 
     fn dl_tick(&mut self) {
-        let mut ended = vec![];
+        let (mut ended, mut done) = (vec![], vec![]);
         for d in &mut self.dls {
             let Some(op) = d.op.as_ref().filter(|_| matches!(d.state, DlState::Running | DlState::Paused)) else { continue };
             let i = web::dl_info(op);
@@ -1728,7 +1761,7 @@ impl App {
             if i.state != d.state {
                 d.state = i.state;
                 match i.state {
-                    DlState::Done => ended.push(format!("{} finished", d.name())),
+                    DlState::Done => done.push(d.d.path.clone()),
                     DlState::Failed(why) => {
                         d.d.note = why.into();
                         ended.push(format!("{}: {why}", d.name()));
@@ -1740,9 +1773,16 @@ impl App {
                 }
             }
         }
-        if let Some(m) = ended.pop() {
+        if !ended.is_empty() || !done.is_empty() {
             self.save_dls();
+        }
+        if let Some(m) = ended.pop() {
             self.say(m);
+        }
+        if !done.is_empty() {
+            self.toast = None; // the one that said it was downloading
+            self.ended.extend(done);
+            self.show_card();
         }
     }
 }

@@ -23,6 +23,10 @@ pub const ACCENTS: [(&str, u32, u32); 12] = [
     ("Slate", 0xa9b7c4, 0x4c5c6b),
 ];
 pub const SUGGEST_H: i32 = 40;
+/// The card about finished downloads, and how long it stays.
+const CARD_W: i32 = 320;
+const CARD_H: i32 = 108;
+const CARD_MS: u32 = 7000;
 const TOP: i32 = 48;
 /// Height of the tabs across the top.
 const STRIP: i32 = 40;
@@ -1643,6 +1647,98 @@ impl App {
             self.sel = i;
             self.repaint();
         }
+    }
+
+    // ---- the card about finished downloads ----
+
+    /// Put the card up, or give the one that is up its full time again. Blinks the taskbar button when nobody is looking.
+    pub fn show_card(&mut self) {
+        self.card_on = false;
+        self.place_card();
+        unsafe {
+            if GetForegroundWindow() != self.hwnd {
+                let f = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: self.hwnd, dwFlags: FLASHW_TRAY, uCount: 3, dwTimeout: 0 };
+                let _ = FlashWindowEx(&f);
+            }
+        }
+    }
+    pub fn close_card(&mut self) {
+        self.ended.clear();
+        self.card_hot = None;
+        self.place_card();
+    }
+    /// Keep the card in the top corner of the page. It waits while the window is minimized, in full screen or on the tour.
+    pub fn place_card(&mut self) {
+        let want = !self.ended.is_empty() && !self.minimized && !self.full() && self.tour.is_none();
+        unsafe {
+            if want {
+                let (r, w) = (self.layout().content, self.s(CARD_W));
+                let mut p = POINT { x: r.right - w - self.s(14), y: r.top + self.s(12) };
+                let _ = ClientToScreen(self.hwnd, &mut p);
+                let _ = SetWindowPos(self.card, None, p.x, p.y, w, self.s(CARD_H), SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                if !self.card_on {
+                    let _ = InvalidateRect(Some(self.card), None, false);
+                    SetTimer(Some(self.hwnd), TIMER_CARD, CARD_MS, None);
+                }
+            } else if self.card_on {
+                let _ = ShowWindow(self.card, SW_HIDE);
+                let _ = KillTimer(Some(self.hwnd), TIMER_CARD);
+            }
+        }
+        self.card_on = want;
+    }
+    fn card_parts(&self) -> [(CardHit, RECT); 3] {
+        let (w, h, b) = (self.s(CARD_W), self.s(CARD_H), self.s(30));
+        let y = h - b - self.s(12);
+        [
+            (CardHit::Close, rect(w - b - self.s(6), self.s(6), b, b)),
+            (CardHit::Open, rect(self.s(56), y, self.s(76), b)),
+            (CardHit::Folder, rect(self.s(140), y, self.s(128), b)),
+        ]
+    }
+    pub fn card_at(&self, x: i32, y: i32) -> CardHit {
+        self.card_parts().into_iter().find(|p| hit(&p.1, x, y)).map_or(CardHit::Body, |p| p.0)
+    }
+    pub fn card_click(&mut self, x: i32, y: i32) {
+        let Some(last) = self.ended.last().cloned() else { return };
+        match self.card_at(x, y) {
+            CardHit::Close => {}
+            CardHit::Open => self.acts.push(Act::Launch(last)),
+            CardHit::Folder => self.acts.push(Act::Reveal(last)),
+            CardHit::Body => self.open_page(Page::Downloads),
+        }
+        self.close_card();
+    }
+    pub fn paint_card(&self, dc: HDC, hwnd: HWND) {
+        let k = self.col();
+        let mut r = RECT::default();
+        let _ = unsafe { GetClientRect(hwnd, &mut r) };
+        let buf = Surface::new(dc, r.right, r.bottom);
+        {
+            let c = Canvas::new(buf.dc);
+            c.fill(&r, k.field);
+            c.dot(self.s(31) as f32, self.s(32) as f32, self.s(15) as f32, solid(k.accent));
+            c.icon(Icon::Check, self.s(31), self.s(32), self.s(18), k.field);
+            let n = self.ended.len();
+            let title = if n > 1 { format!("{n} downloads complete") } else { "Download complete".into() };
+            let name = self.ended.last().map_or("", |p| p.rsplit(['\\', '/']).next().unwrap_or(""));
+            let left = self.s(58);
+            c.text(&title, &rect(left, self.s(12), r.right - left - self.s(40), self.s(20)), &self.fonts.bold, k.text, LEFT);
+            c.text(name, &rect(left, self.s(32), r.right - left - self.s(16), self.s(20)), &self.fonts.ui, k.dim, LEFT);
+            for (what, q) in self.card_parts() {
+                let hot = self.card_hot == Some(what);
+                if what == CardHit::Close {
+                    if hot {
+                        c.round(&q, self.s(8), solid(k.hover));
+                    }
+                    c.icon(Icon::Close, (q.left + q.right) / 2, (q.top + q.bottom) / 2, self.s(15), if hot { k.text } else { k.dim });
+                    continue;
+                }
+                c.round(&q, self.s(8), solid(if hot { k.hover } else { k.bar }));
+                c.text(if what == CardHit::Open { "Open" } else { "Show in folder" }, &q, &self.fonts.ui, k.text, CENTER);
+            }
+        }
+        buf.copy_to(dc);
     }
 
     // ---- mouse and keys on our own surfaces ----

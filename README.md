@@ -1,22 +1,25 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Blinkr. Portable. Skips YouTube ads. Your choice of DNS." width="100%">
+  <img src="docs/banner.svg" alt="Blinkr. Small enough for a floppy disk. Smart enough to skip YouTube ads." width="100%">
 </p>
 
 <p align="center">
-  <b><a href="../../releases/latest">Download</a></b> ·
+  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip">Download</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
   <a href="#youtube-without-the-ads">YouTube ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
+  <a href="#one-file-three-lanes">Fast downloads</a> ·
   <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
   <a href="#how-it-fits-in-3-mb">How it works</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
-**Blinkr is a portable web browser for Windows that skips YouTube ads and lets you change your DNS from the toolbar.**
+**Small enough for a floppy disk. Smart enough to skip YouTube ads.** Blinkr is a portable web browser for Windows.
 
-- **Portable.** One exe of about 3 MB, with nothing to install. Run it from any folder or USB stick.
+- **Floppy-disk small.** The whole download is 1.4 MB. A floppy disk held 1.44.
+- **Pocket portable.** One exe, nothing to install. It lives in any folder or on a USB stick.
 - **Skips YouTube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
-- **Your choice of DNS.** 16 options behind one button. The change applies to Blinkr only, not to the rest of Windows.
+- **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of Windows.
+- **Multithreaded downloads.** Up to three connections pull one large file, when the site allows it.
 
 It is written in Rust and shows websites with Microsoft Edge WebView2, the Chromium engine that Windows 11 already has.
 
@@ -44,6 +47,7 @@ Blinkr takes the ads out before the video starts, so you press play and watch. T
 It works the way Brave does. The engine is [Brave's own open-source one](https://github.com/brave/adblock-rust), and the
 rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when YouTube changes
 something, the fix can reach you without a new version of Blinkr. The same lists block ads and trackers on other sites.
+YouTube's "Experiencing interruptions?" note, its answer to a blocked ad, is hidden too.
 
 Both parts have a switch in Settings > Privacy. YouTube works against ad blockers, so an ad may still get through at times
 (see [Good to know](#good-to-know)).
@@ -69,6 +73,20 @@ Every option but System is encrypted (DNS-over-HTTPS), and the choice affects on
 
 ![The DNS page of the first-run tour, with AdGuard selected](docs/dns.jpg)
 
+## One file, three lanes
+
+Many sites limit the speed of each connection. Blinkr opens up to three for one large file, collects a part through each, and
+puts them together on your PC. This is on from the start and works when the site allows it.
+
+| 24 MB file, server limited to 3 MB/s per connection | Time |
+| --- | --- |
+| One connection | 8.5 s |
+| Three connections | **2.9 s** |
+
+That was a lab test of the technique in the Chromium engine. A site that already fills your line will not get faster.
+
+When a file is ready, a small card tells you, with buttons to open it or show its folder.
+
 ## A tab that closes itself
 
 Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> and you get a **Blink tab**. There is also a button beside your
@@ -76,24 +94,25 @@ tabs and one on the main page. A Blink tab keeps no history and counts down on t
 
 Use it for the gift you are looking up, the one-time login, or the search you don't want suggested back to you.
 
-![A Blink tab on the Sanskrit wallpaper, showing 10 minutes left](docs/blink.jpg)
+![A Blink tab on the Chola empire wallpaper, showing 10 minutes left](docs/blink.jpg)
 
 ## Wallpapers made of maths
 
 There is not one picture file behind these. Each wallpaper is calculated by [`src/scene.rs`](src/scene.rs), in about 340
-lines, so they add almost nothing to the exe. **Sanskrit** carries an ancient Hindu prayer, the
-Pavamana mantra of the Brihadaranyaka Upanishad, in gold above temple towers:
+lines, so they add almost nothing to the exe. **Chola empire** is a sunset over the fleet
+that sailed from South India a thousand years ago, beside a tower like the one Rajaraja I built at Thanjavur. The letters in the
+stone are the opening of his own inscriptions there:
 
-> असतो मा सद्गमय । तमसो मा ज्योतिर्गमय । मृत्योर्माऽमृतं गमय ॥
+> திருமகள் போலப் பெருநிலச் செல்வியுந் தனக்கே யுரிமை பூண்டமை மனக்கொள
 >
-> *From the unreal lead me to the real, from darkness lead me to light, from death lead me to immortality.*
+> *That the goddess of the great earth had become his, just as the goddess of fortune had.*
 
 | | | |
 | :---: | :---: | :---: |
 | ![Dusk](docs/dusk.jpg) | ![Moon dunes](docs/dunes.jpg) | ![Reef](docs/reef.jpg) |
 | **Dusk** | **Moon dunes** | **Reef** |
-| ![Ink](docs/ink.jpg) | ![Sanskrit](docs/sanskrit.jpg) | ![Tide, in light mode](docs/tide.jpg) |
-| **Ink** | **Sanskrit** | **Tide**, in light mode |
+| ![Ink](docs/ink.jpg) | ![Chola empire](docs/chola.jpg) | ![Tide, in light mode](docs/tide.jpg) |
+| **Ink** | **Chola empire** | **Tide**, in light mode |
 
 Stargaze is the one at the top of this page. Twelve theme colours go with them, in dark or light.
 
@@ -128,11 +147,17 @@ Stargaze is the one at the top of this page. Twelve theme colours go with them, 
 
 ## Get started
 
-1. Download the zip from [Releases](../../releases/latest) and unzip it into a folder you can write to.
+1. Download [blinkr-0.6.2.zip](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip) and unzip it into a folder you can write to.
 2. Open `Blinkr.exe`. A four-page tour asks for a look, a DNS service, a Home page and your name.
 
 You need 64-bit Windows 10 or 11. The exe is signed with my own certificate, which Windows does not know, so
 SmartScreen may warn you the first time: choose **More info**, then **Run anyway**.
+
+To check that your download is the original, run `Get-FileHash blinkr-0.6.2.zip` in PowerShell and compare the result:
+
+```text
+b2196a16d7a737746d8f532e3d6e5d41e7b627f6f2779b7f3535c538b696304a
+```
 
 If you made Blinkr your default browser, press Remove in Settings > General before you delete it.
 
@@ -158,7 +183,7 @@ flowchart LR
 
 ## Good to know
 
-- Blinkr is young, and version 0.6.1 has been tested on a Windows emulator, not yet on many real PCs. If something
+- Blinkr is young, and version 0.6.2 has been tested on a Windows emulator, not yet on many real PCs. If something
   breaks on yours, please open an issue.
 - It has no extensions, accounts, sync, automatic updates or languages other than English.
 - YouTube works against ad blockers and does not allow skipping its ads. The feature was tested on a copy of YouTube's page

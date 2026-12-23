@@ -32,6 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const CLASS: PCWSTR = w!("PortableBrowserMain");
 const DROP: PCWSTR = w!("PortableBrowserSuggest");
+const CARD: PCWSTR = w!("PortableBrowserCard");
 const LINK: usize = 0x4c494e4b;
 
 fn main() {
@@ -141,6 +142,7 @@ unsafe fn run(dir: PathBuf, engine: PathBuf, private: bool, url: Option<String>,
     };
     RegisterClassW(&class);
     RegisterClassW(&WNDCLASSW { lpszClassName: DROP, lpfnWndProc: Some(drop_proc), style: CS_DROPSHADOW, ..class });
+    RegisterClassW(&WNDCLASSW { lpszClassName: CARD, lpfnWndProc: Some(card_proc), style: CS_DROPSHADOW, ..class });
 
     let d = GetDpiForSystem() as i32;
     let hwnd = CreateWindowExW(
@@ -159,10 +161,13 @@ unsafe fn run(dir: PathBuf, engine: PathBuf, private: bool, url: Option<String>,
     let tip = CreateWindowExW(
         WS_EX_TOPMOST, TOOLTIPS_CLASSW, None, WS_POPUP | WINDOW_STYLE(TTS_ALWAYSTIP | TTS_NOPREFIX), 0, 0, 0, 0, Some(hwnd), None, Some(inst), None,
     ).unwrap_or_default();
+    let card = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, CARD, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None)?;
     let round = DWMWCP_ROUND;
-    let _ = DwmSetWindowAttribute(drop, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
+    for w in [drop, card] {
+        let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
+    }
 
-    APP.set(Some(App::new(hwnd, edit, drop, tip, dir, engine, private, GetDpiForWindow(hwnd) as i32)));
+    APP.set(Some(App::new(hwnd, edit, drop, card, tip, dir, engine, private, GetDpiForWindow(hwnd) as i32)));
     // The tabs must exist first: showing the window sends WM_SIZE at once.
     let place = APP.with_borrow_mut(|a| {
         let a = a.as_mut()?;
@@ -308,6 +313,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             app::TIMER_DL => Ev::DlTick,
             app::TIMER_ENGINE => Ev::EngineWait,
             app::TIMER_TIP => Ev::Tip,
+            app::TIMER_CARD => Ev::CardTime,
             _ => Ev::Tick,
         }),
         WM_SETTINGCHANGE => dispatch(Ev::Theme),
@@ -414,6 +420,26 @@ unsafe extern "system" fn drop_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         WM_LBUTTONDOWN => {
             let i = APP.with(|a| a.try_borrow().ok().and_then(|a| a.as_ref().map(|a| a.suggest_at(xy(lp).1)))).unwrap_or(-1);
             dispatch(Ev::Suggest(i));
+        }
+        _ => return DefWindowProcW(hwnd, msg, wp, lp),
+    }
+    LRESULT(0)
+}
+
+/// The card about a finished download.
+unsafe extern "system" fn card_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_PAINT => paint(hwnd, |a, dc| a.paint_card(dc, hwnd)),
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_MOUSEMOVE => {
+            track(hwnd, TME_LEAVE);
+            dispatch(Ev::CardMove(Some(xy(lp))));
+        }
+        WM_MOUSELEAVE => dispatch(Ev::CardMove(None)),
+        WM_LBUTTONUP => {
+            let (x, y) = xy(lp);
+            dispatch(Ev::CardDown(x, y));
         }
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }

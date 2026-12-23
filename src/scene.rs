@@ -3,9 +3,9 @@
 use crate::gfx::{mix, Surface};
 use windows::Win32::Graphics::Gdi::HDC;
 
-pub const WALLS: [&str; 8] = ["Tide", "Dusk", "Stargaze", "Moon dunes", "Reef", "Ink", "Sanskrit", "Plain"];
+pub const WALLS: [&str; 8] = ["Tide", "Dusk", "Stargaze", "Moon dunes", "Reef", "Ink", "Chola empire", "Plain"];
 pub const TIDE: usize = 0;
-const SANSKRIT: usize = 6;
+const CHOLA: usize = 6;
 const PLAIN: usize = 7;
 
 /// Has a picture of its own, always dark enough for white text.
@@ -155,72 +155,212 @@ fn pixel(n: usize, x: f32, y: f32, wide: f32, px: f32, accent: u32, verse: &Vers
             mix(c, mix(accent, 0xffffff, 0.35), smooth(0.60, 0.78, r) * 0.35)
         }
         _ => {
-            // Sanskrit: a verse cut into temple stone and gilded, a lotus behind it, towers below.
-            let (cx, cy) = (x - wide * 0.5, y - 0.42);
-            let r = (cx * cx + cy * cy).sqrt();
-            let grain = fbm(x * 5.0, y * 5.0, 5);
-            let mut c = mix(grade(&[(0.0, 0x1a0e12), (0.55, 0x3a1a14), (0.85, 0x7a3a17), (1.0, 0xa85a1e)], y), 0x0d0608, 0.65 * smooth(0.3, 0.75, grain));
-            let gold = mix(0xe2aa4a, 0x8f5a20, smooth(0.35, 0.65, fbm(x * 2.2 + 7.0, y * 2.2, 3)));
-            // The three lines of the verse, over and over. They step back behind the clock and the search box.
-            let row = (y / LINE).floor();
-            let (cut, lip) = (verse.at(row as i32, x - wide * 0.5, y - row * LINE), verse.at(row as i32, x - wide * 0.5 - 0.0016, y - row * LINE - 0.0016));
-            let calm = smooth(0.30, 0.62, (cx * cx * 0.55 + cy * cy).sqrt()) * (0.25 + 0.75 * smooth(0.92, 0.66, y));
-            c = mix(c, 0x080304, lip * (0.25 + 0.4 * calm));
-            c = mix(c, gold, cut * (0.10 + 0.52 * calm));
-            c = mix(c, 0x080304, 0.5 * (1.0 - ((y - row * LINE) * px).min(1.6) / 1.6));
-            // Lotus: rings of petals, each ring turned by half a petal.
-            let turn = cx.atan2(-cy);
-            let mut lotus = 0.0f32;
-            for (count, inner, outer) in [(8.0f32, 0.075f32, 0.155f32), (16.0, 0.165, 0.245), (24.0, 0.255, 0.325)] {
-                for half in [0.0, 0.5] {
-                    let a = ((turn / std::f32::consts::TAU * count + half).rem_euclid(1.0) - 0.5) * 2.0;
-                    let tip = inner + (outer - inner) * (1.0 - a.abs().powf(1.7)).max(0.0).sqrt();
-                    lotus = lotus.max((1.3 - (r - tip).abs() * px * 0.8).clamp(0.0, 1.0) * if half == 0.0 { 1.0 } else { 0.45 });
+            // Chola empire: a great temple tower at sunset, ships of the fleet on the sea, and an inscription in the stone.
+            let cx = x - wide * 0.5;
+            let mut c = grade(&[(0.0, 0x130a1e), (0.26, 0x35122a), (0.46, 0x7a2526), (0.60, 0xc85a28), (SEA, 0xf3b255)], y);
+            c = mix(c, 0x2a0e22, 0.55 * smooth(0.50, 0.74, fbm(x * 1.3 + 3.0, y * 8.5, 5)) * smooth(0.02, 0.25, y));
+            let sun = -0.555 * (wide / 1.55).min(1.25);
+            let d = ((cx - sun).powi(2) + (y - SEA + 0.035).powi(2)).sqrt();
+            c = mix(c, 0xffc46a, 0.65 * (-d * 4.2).exp());
+            c = mix(c, 0xfff0c4, ((0.074 - d) * px + 0.5).clamp(0.0, 1.0));
+            if y > SEA {
+                // The sea: long swells, with the sun broken up on them.
+                let down = (y - SEA) / (STONE - SEA);
+                let swell = fbm(x * (9.0 - 5.0 * down), (y - SEA).sqrt() * 95.0, 3);
+                c = mix(grade(&[(0.0, 0xb4562f), (0.25, 0x6a2a2c), (1.0, 0x1b0b1c)], down), 0x12070f, 0.55 * smooth(0.42, 0.62, swell));
+                let path = smooth(0.05 + 0.16 * down, 0.0, (cx - sun).abs());
+                c = mix(c, 0xffd685, path * smooth(0.40, 0.56, swell) * (0.95 - 0.35 * down));
+            }
+            for (at, line, size, tone) in SHIPS {
+                c = mix(c, tone, ship((cx - at * (wide / 1.55).min(1.25)) / size, (y - line) / size, px * size));
+            }
+            // The shore the temple stands on.
+            let mid = wide * 0.5 - 0.30;
+            let shore = SEA + 0.030 + 0.19 * smooth(0.04, 0.62, mid - 0.14 - cx).powf(0.6) + 0.012 * (fbm(x * 14.0, 2.0, 3) - 0.5);
+            c = mix(c, mix(0x3a1717, 0x12070d, smooth(0.0, 0.14, y - shore)), edge(shore));
+            for (at, foot, tall, half) in [(mid - 0.215, 0.800, 0.17, 0.056), (mid, 0.850, 0.735, 0.205)] {
+                let (tone, cover) = tower((cx - at) / half, (foot - y) / tall, px * half);
+                c = mix(c, tone, cover);
+            }
+            for (at, foot, tall, lean) in PALMS {
+                let p = palm((cx - (mid + at)) / tall, (foot - y) / tall, lean, px * tall);
+                c = mix(c, 0x10060c, p);
+            }
+            // The plinth in front: mouldings, and two lines of the inscription, gilded.
+            if y > STONE - 0.01 {
+                let grain = fbm(x * 22.0, y * 22.0, 4);
+                let v = (y - STONE) / (1.0 - STONE);
+                let body = grade(&[(0.0, 0x8a4a26), (0.07, 0x5e2d1b), (0.13, 0x1c0b0c), (0.17, 0x4a2318), (0.90, 0x2c1412), (0.93, 0x120709), (1.0, 0x3a1b14)], v);
+                let mut s = mix(body, 0x0d0608, 0.75 * smooth(0.40, 0.72, grain));
+                for row in 0..2 {
+                    let at = STONE + (1.0 - STONE) * 0.19 + row as f32 * LINE;
+                    let (cut, lip) = (verse.at(row, cx, y - at), verse.at(row, cx + 0.0010, y - at + 0.0010));
+                    s = mix(s, 0x070304, lip * 0.7);
+                    s = mix(s, mix(0xf0b95c, 0xa8662a, smooth(0.35, 0.65, fbm(x * 3.0, y * 9.0, 3))), cut * 0.92);
                 }
-                lotus = lotus.max((1.2 - (r - inner).abs() * px).clamp(0.0, 1.0));
+                c = mix(c, s, edge(STONE));
             }
-            for ring in [0.338, 0.350] {
-                lotus = lotus.max((1.3 - (r - ring).abs() * px).clamp(0.0, 1.0));
-            }
-            c = mix(c, gold, lotus * 0.30);
-            // Temple towers: a curved spire, a ribbed disc and a finial.
-            c = mix(c, 0xf0a24a, 0.30 * smooth(0.40, 0.0, (y - 0.98).abs()) * smooth(0.95, 0.1, cx.abs()));
-            for (at, half, tall, tone) in TOWERS {
-                let (dx, up) = ((cx - at).abs(), (1.0 - y) / tall);
-                let ledge = 1.0 - 0.05 * smooth(0.72, 0.80, (up * 17.0).fract());
-                let body = half * if up < 0.10 { 1.12 } else { (1.0 - 0.86 * up.min(1.0).powf(2.3)) * ledge };
-                let reach = match up {
-                    _ if up < 0.80 => body,
-                    _ if up < 0.82 => half * 0.30,
-                    _ if up < 0.875 => half * 0.56 * (1.0 - ((up - 0.8475) / 0.0275).powi(2)).max(0.0).sqrt().max(0.4),
-                    _ if up < 0.935 => half * 0.22 * (1.0 - ((up - 0.905) / 0.03).powi(2)).max(0.0).sqrt().max(0.25),
-                    _ => half * (1.0 - up).max(-1.0) * 0.9,
-                };
-                // Upright bands catch the lamp light along their edges.
-                let band = if up < 0.80 { smooth(0.80, 1.0, (dx / body.max(1e-4) * 2.6).fract()) * 0.22 + 0.10 * smooth(0.72, 0.80, (up * 17.0).fract()) } else { 0.38 };
-                c = mix(c, mix(tone, 0xc87a34, band), ((reach - dx) * px + 0.5).clamp(0.0, 1.0));
-            }
-            c = mix(c, 0x0c0507, edge(0.968));
-            // Darker in the middle, for the words on top.
-            mix(c, 0x0c0608, 0.45 * smooth(0.55, 0.0, (cx * cx * 0.6 + cy * cy * 1.4).sqrt()))
+            // Calm behind the clock and the search box.
+            mix(c, 0x12080f, 0.34 * smooth(0.50, 0.08, (cx * cx * 0.8 + (y - 0.36) * (y - 0.36) * 1.9).sqrt()))
         }
     }
 }
 
-/// Height of one line of the verse, in picture heights.
-const LINE: f32 = 0.0885;
-/// Place from the middle, half the width, height, colour. The far ones come first.
-const TOWERS: [(f32, f32, f32, u32); 7] = [
-    (-0.35, 0.050, 0.23, 0x3a1a14), (0.36, 0.052, 0.25, 0x3a1a14), (0.88, 0.052, 0.24, 0x3a1a14),
-    (-0.80, 0.072, 0.35, 0x220e0d), (0.63, 0.080, 0.38, 0x220e0d), (-0.57, 0.092, 0.42, 0x14080a), (0.0, 0.056, 0.17, 0x14080a),
-];
+/// Where the sea begins, and the stone in front of it.
+const SEA: f32 = 0.655;
+const STONE: f32 = 0.868;
+/// Height of one line of the inscription, in picture heights.
+const LINE: f32 = 0.050;
+/// Place from the middle, waterline, size, colour. The far ones come first.
+const SHIPS: [(f32, f32, f32, u32); 4] = [(0.02, 0.668, 0.045, 0x7a3226), (-0.36, 0.674, 0.055, 0x5a2222), (-0.665, 0.697, 0.105, 0x2c1016), (-0.265, 0.800, 0.200, 0x16080e)];
+/// Place from the big tower, foot, height, lean.
+const PALMS: [(f32, f32, f32, f32); 5] = [(-0.285, 0.835, 0.15, -0.10), (-0.325, 0.850, 0.20, 0.08), (0.235, 0.862, 0.24, 0.12), (0.275, 0.868, 0.31, -0.08), (-0.245, 0.866, 0.13, 0.14)];
 
-/// "From the unreal lead me to the real, from darkness to light, from death to immortality."
-/// The Pavamana mantra of the Brihadaranyaka Upanishad, as outlines, so it looks the same on every PC.
-/// One line of the file is one line of the verse: its width, then closed shapes of x y pairs. 400 units are one em.
+/// How much of the point a ship covers. `x` and `y` are counted in ship lengths, from the middle of the waterline.
+fn ship(x: f32, y: f32, px: f32) -> f32 {
+    if x.abs() > 0.75 || !(-1.05..0.02).contains(&y) {
+        return 0.0;
+    }
+    let (up, soft) = (-y, |d: f32| (d * px + 0.5).clamp(0.0, 1.0));
+    let mut c = 0.0f32;
+    // Hull: a long curve, higher at the stern, with a raised bow.
+    let rim = 0.085 + 0.42 * x * x * x.abs() * if x < 0.0 { 1.25 } else { 1.0 } + 0.055 * smooth(-0.33, -0.40, x);
+    let keel = (0.95 * (x.abs() - 0.40).max(0.0)).powf(1.15);
+    c = c.max(soft(rim - up) * soft(up - keel) * soft(0.58 - x.abs()));
+    // Two masts, their sails full of wind from the left.
+    for (at, tall, wide) in [(-0.12f32, 0.88f32, 0.185f32), (0.25, 0.68, 0.150)] {
+        c = c.max(soft(0.0075 - (x - at).abs()) * soft(tall - up) * soft(up - 0.05));
+        let t = (up - 0.20) / (tall - 0.27);
+        if (0.0..1.0).contains(&t) {
+            let push = 0.075 * (1.0 - (2.0 * t - 1.0).powi(2));
+            let half = wide * (1.0 - 0.30 * t);
+            let seam = ((t * 5.0).fract() - 0.5).abs() > 0.47;
+            c = c.max(soft(half - (x - at - push * 0.8).abs()) * if seam { 0.55 } else { 0.93 });
+        }
+        // A pennant.
+        let far = x - at;
+        if (0.0..0.17).contains(&far) {
+            c = c.max(soft(0.022 * (1.0 - far / 0.17) - (up - tall + 0.012 + 0.018 * (far * 40.0).sin()).abs()));
+        }
+    }
+    // Oars.
+    let oar = ((x + up * 0.5) * 17.0).fract();
+    if up < 0.075 && x.abs() < 0.34 && (0.42..0.58).contains(&oar) {
+        c = c.max(0.8);
+    }
+    c
+}
+
+/// A palm: colour is the caller's. `x` and `up` are counted in palm heights, from its foot.
+fn palm(x: f32, up: f32, lean: f32, px: f32) -> f32 {
+    if x.abs() > 0.65 || !(-0.01..1.25).contains(&up) {
+        return 0.0;
+    }
+    let bend = lean * up * up;
+    let mut c = ((0.018 - 0.007 * up - (x - bend).abs()) * px + 0.5).clamp(0.0, 1.0) * f32::from(up < 0.99);
+    let (dx, dy) = (x - lean, up - 0.98);
+    for i in 0..11 {
+        // Each leaf leaves the crown at its own angle and hangs down towards its end.
+        let a = -0.55 + i as f32 * 0.425;
+        let (ca, sa) = (a.cos(), a.sin());
+        let long = 0.36 + 0.07 * hash(i, (lean * 100.0) as i32);
+        let t = (dx * ca.signum() / (ca.abs().max(0.22) * long)).clamp(0.0, 1.0);
+        if t <= 0.0 || t >= 1.0 {
+            continue;
+        }
+        let mid = long * (sa * t - (0.55 + 0.35 * sa.max(0.0)) * t * t);
+        let comb = 0.55 + 0.45 * ((t * 26.0).fract() - 0.5).abs() * 2.0;
+        c = c.max(((0.040 * (1.0 - t).powf(0.7) * t.powf(0.35) * comb - (dy - mid).abs()) * px + 0.5).clamp(0.0, 1.0));
+    }
+    c
+}
+
+/// A temple tower in the way of the one Rajaraja built at Thanjavur: two storeys, thirteen tiers of small shrines, a dome.
+/// `x` counts half widths from the middle, `up` heights from the ground. Gives colour and cover.
+fn tower(x: f32, up: f32, px: f32) -> (u32, f32) {
+    if x.abs() > 1.2 || !(0.0..1.0).contains(&up) {
+        return (0, 0.0);
+    }
+    const TIERS: f32 = 13.0;
+    let (ax, ledge) = (x.abs(), |f: f32, a: f32, b: f32| smooth(a - 0.02, a, f) * smooth(b + 0.02, b, f));
+    // Outline, then light and shade: `dark` for recesses, `glow` for edges that catch the sun.
+    let mut reach;
+    let (mut dark, mut glow) = (0.0f32, 0.0f32);
+    if up < 0.20 {
+        let v = up / 0.20;
+        reach = 0.96 + 0.09 * f32::from(v < 0.10) + 0.05 * (ledge(v, 0.50, 0.56) + ledge(v, 0.93, 1.0));
+        let bay = (x * 5.5 + 0.5).rem_euclid(1.0) - 0.5;
+        let f = (v * 2.0).fract();
+        if v > 0.12 {
+            // Niches between the pilasters.
+            let arch = 0.26 * (1.0 - ((f - 0.55).max(0.0) / 0.25).powi(2)).max(0.0).sqrt();
+            dark = if (0.15..0.80).contains(&f) && bay.abs() < arch { 0.75 } else { 0.0 };
+            glow = 0.5 * smooth(0.42, 0.48, bay.abs());
+        }
+        glow = glow.max(0.7 * (ledge(v, 0.50, 0.56) + ledge(v, 0.93, 1.0)));
+    } else if up < 0.80 {
+        let v = (up - 0.20) / 0.60 * TIERS;
+        let (tier, f) = (v.floor(), v.fract());
+        let half = 0.90 - 0.62 * tier / (TIERS - 1.0);
+        // Each tier: a low wall, a cornice, and a row of little domed shrines on it.
+        let count = 2.0 * (8.4 - tier * 0.42).floor() + 1.0; // always odd
+        let q = ((x / half * 0.5 + 0.5) * count).clamp(0.0, count - 0.01);
+        let (cell, side) = (q.floor(), (q.fract() - 0.5) * 2.0);
+        let broad = f32::from((cell - (count - 1.0) / 2.0).abs() < 1.1); // those in the middle are larger
+        let dome = 0.62 + (0.28 + 0.10 * broad) * (1.0 - (side.abs() * 0.95).powi(2)).max(0.0).sqrt();
+        reach = if f < 0.34 { half * 0.965 } else if f < 0.50 { half * 1.015 } else { half };
+        if f < 0.34 {
+            dark = 0.40 + 0.35 * f32::from(side.abs() < 0.45);
+        } else if f < 0.50 {
+            glow = 0.75 * smooth(0.36, 0.48, f);
+        } else if f > dome {
+            dark = 0.85;
+            // The corner ones are round, so the outline steps in above them.
+            if cell < 0.5 || cell > count - 1.5 {
+                reach = half * (1.0 - 1.0 / count * (1.0 - (1.0 - ((f - 0.62) / 0.38).powi(2)).max(0.0).sqrt()) * 1.4);
+            }
+        } else {
+            glow = 0.45 * smooth(0.10, 0.0, dome - f);
+            dark = 0.55 * smooth(0.42, 0.26, (side * side + ((f - 0.60) * 2.4).powi(2)).sqrt());
+        }
+    } else if up < 0.832 {
+        reach = 0.185;
+        dark = 0.6;
+    } else if up < 0.930 {
+        // The dome: a wide brim, then a swelling octagon with a horseshoe arch on its face.
+        let v = (up - 0.832) / 0.098;
+        reach = 0.275 * (1.0 - (0.93 * v).powf(3.0)).max(0.0).powf(0.62) + 0.055 * smooth(0.20, 0.0, v);
+        // The sides of the octagon, and the arch.
+        let rib = ((x.abs() / reach.max(0.01)) - 0.42).abs();
+        let arch = ((x / 0.095).powi(2) + ((v - 0.34) / 0.30).powi(2)).sqrt();
+        dark = (0.65 * smooth(0.74, 0.62, arch)).max(0.22 * f32::from(x > 0.42 * reach));
+        glow = (0.7 * smooth(0.20, 0.0, (arch - 0.90).abs())).max(0.45 * smooth(0.035, 0.0, rib)).max(0.5 * smooth(0.18, 0.06, v));
+    } else {
+        // The finial.
+        let v = (up - 0.930) / 0.070;
+        reach = match v {
+            _ if v < 0.14 => 0.135,
+            _ if v < 0.24 => 0.045,
+            _ if v < 0.62 => 0.088 * (1.0 - ((v - 0.43) / 0.19).powi(2)).max(0.0).sqrt() + 0.02,
+            _ => 0.034 * (1.0 - v) / 0.38,
+        };
+        glow = 0.9;
+    }
+    // The sun is low on the left.
+    let turn = x / reach.max(0.02);
+    let lit = smooth(0.75, -1.05, turn) * (0.45 + 0.55 * smooth(0.0, 0.5, up)) + 0.35 * smooth(0.86, 0.98, -turn);
+    let lit = lit * (1.0 - 0.80 * dark) + glow * (0.16 + 0.34 * smooth(0.9, -0.6, turn));
+    let tone = grade(&[(0.0, 0x1a0a10), (0.35, 0x57241b), (0.75, 0xb9622c), (1.0, 0xf0a94e)], lit.min(1.0));
+    (tone, ((reach - ax) * px + 0.5).clamp(0.0, 1.0))
+}
+
+/// "திருமகள் போலப் பெருநிலச் செல்வியுந் தனக்கே யுரிமை பூண்டமை மனக்கொள": that, as well as the goddess of fortune, the goddess
+/// of the great earth had become his own. The opening of the inscriptions of Rajaraja I in the Thanjavur temple, as
+/// outlines, so it looks the same on every PC.
+/// One line of the file is one line of the text: its width, then closed shapes of x y pairs. 400 units are one em.
 const VERSE: &str = include_str!("../assets/verse.txt");
 
-/// The verse drawn at the size it is needed: how much of each pixel the letters cover.
+/// The text drawn at the size it is needed: how much of each pixel the letters cover.
 struct Verse {
     lines: Vec<(usize, Vec<u8>)>,
     high: usize,
@@ -237,7 +377,7 @@ impl Verse {
             let mut sides = vec![];
             for s in shapes.split(';') {
                 let n: Vec<f32> = s.split(' ').filter_map(|v| v.parse().ok()).collect();
-                let p: Vec<(f32, f32)> = n.chunks_exact(2).map(|p| (p[0] * k, (p[1] + 440.0) * k)).collect();
+                let p: Vec<(f32, f32)> = n.chunks_exact(2).map(|p| (p[0] * k, (p[1] + 420.0) * k)).collect();
                 sides.extend((0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])));
             }
             const FINE: usize = 4;
@@ -269,7 +409,7 @@ impl Verse {
 
     /// `x` from the middle of the picture, `y` from the top of the row, both in picture heights.
     fn at(&self, row: i32, x: f32, y: f32) -> f32 {
-        let Some((w, ink)) = self.lines.get(row.rem_euclid(3) as usize) else { return 0.0 };
+        let Some((w, ink)) = self.lines.get(row.rem_euclid(2) as usize) else { return 0.0 };
         // Every second row starts half a line further on.
         let shift = if row & 1 == 0 { *w as f32 * 0.5 } else { 0.0 };
         let (x, y) = ((x * self.px + shift).floor() as i64, y * self.px);
@@ -285,7 +425,7 @@ pub fn render(like: HDC, n: usize, w: i32, h: i32, accent: u32) -> Surface {
     let (w, h) = (w.max(1) as usize, h.max(1) as usize);
     // Small previews are the full picture shrunk, or its detail would turn to noise.
     let fine = if h < 200 { 5 } else { 1 };
-    let verse = &if n == SANSKRIT { Verse::new((h * fine) as f32) } else { Verse { lines: vec![], high: 0, px: 0.0 } };
+    let verse = &if n == CHOLA { Verse::new((h * fine) as f32) } else { Verse { lines: vec![], high: 0, px: 0.0 } };
     let mut px = vec![0u32; w * h];
     let cores = std::thread::available_parallelism().map_or(2, |c| c.get()).min(16);
     let rows = h.div_ceil(cores * 4);
@@ -334,9 +474,9 @@ mod tests {
     }
 
     #[test]
-    fn verse_has_three_lines_of_letters() {
+    fn inscription_has_two_lines_of_letters() {
         let v = Verse::new(800.0);
-        assert_eq!(v.lines.len(), 3);
+        assert_eq!(v.lines.len(), 2);
         for (w, ink) in &v.lines {
             let part = ink.iter().map(|&i| i as f32).sum::<f32>() / 255.0 / ink.len() as f32;
             assert!(ink.len() == w * v.high && (0.05..0.4).contains(&part), "{part}");

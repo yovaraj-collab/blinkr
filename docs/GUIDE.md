@@ -1,6 +1,7 @@
 # Blinkr guide
 
-**A portable browser that skips YouTube ads and lets you change your DNS from the toolbar**, for Windows 10 and 11
+**Small enough for a floppy disk, smart enough to skip YouTube ads.** A portable browser with DNS on the toolbar and
+multithreaded downloads, for Windows 10 and 11
 (64-bit). One exe of about 3 MB, nothing to install. Keep it in a folder
 or on a USB stick and take it with you. The window, tabs and pages of its
 own are native Rust. Websites are drawn by the Microsoft Edge WebView2 runtime that Windows 11 already includes
@@ -46,6 +47,11 @@ again: Settings > About > Play again.
   in `Blinkr Data\Filters`, and checked every six hours while Blinkr is open, so most fixes need no new version. Until
   they are there, a small built-in list is used. Settings > Privacy has a switch for ads and trackers, one for YouTube,
   and Update now.
+- **YouTube's note** "Experiencing interruptions?" is its answer to a blocked ad. Blinkr hides it and leaves its other
+  messages (`src/note.js`). It knows the note by its English words, or by the help page it links to.
+- **Multithreaded downloads:** a large file comes over up to three connections at once when its server allows that. It helps most with sites
+  that limit the speed of each connection. A small card in the corner says when a file is ready, with Open and Show in
+  folder. It goes away by itself.
 - **YouTube** works against ad blockers and changes often. An ad can get through, a video can start late, or YouTube can
   show a warning. If that happens, press Update now first, then try with "Skip ads on YouTube" off.
 - **Make default** (Settings > General) adds Blinkr to the browser list in Windows, for your account only, and opens
@@ -97,8 +103,8 @@ Middle-click closes a tab. Drag tabs to reorder them. Right-click a tab for more
   name and the exe's Properties.
 - **Icon:** replace `assets/app.ico`. The mark in the sidebar is `Canvas::logo` in `src/gfx.rs`.
 - **Colors:** `ACCENTS` and `col()` in `src/ui.rs`.
-- **Wallpapers:** `src/scene.rs`. The verse on the Sanskrit one is the Pavamana mantra of the Brihadaranyaka
-  Upanishad, kept as letter outlines in `assets/verse.txt`.
+- **Wallpapers:** `src/scene.rs`. The words on the Chola empire one open the inscriptions of Rajaraja I in the
+  Thanjavur temple, and are kept as letter outlines in `assets/verse.txt`.
 
 ## Build
 

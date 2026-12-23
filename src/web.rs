@@ -125,8 +125,9 @@ pub fn write_dns(engine: &Path, url: &str) -> DnsWrite {
 pub fn create_env(dir: &Path, engine: &Path) -> Res<()> {
     let opts = CoreWebView2EnvironmentOptions::default();
     unsafe {
-        // Same-site tabs share a process, and the disk cache stays at 100 MB.
-        let mut args = String::from("--process-per-site --disk-cache-size=104857600");
+        // Same-site tabs share a process, and the disk cache stays at 100 MB. A large file is downloaded in several parts at
+        // the same time when its server allows that; the engine can do it, but older ones leave it off.
+        let mut args = String::from("--process-per-site --disk-cache-size=104857600 --enable-features=ParallelDownloading");
         if let Ok(more) = std::env::var("BROWSER_ENGINE_ARGS") {
             args = format!("{args} {more}");
         }
