@@ -1,0 +1,6 @@
+# Everything that identifies the app lives here. Edit, rebuild, done.
+name      = Blinkr
+tagline   = A small, quiet browser for Windows
+author    = Yova
+website   = https://www.linkedin.com/in/yovaraj
+copyright = (c) 2026 Yova

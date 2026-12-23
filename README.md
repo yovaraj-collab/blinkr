@@ -1,104 +1,159 @@
-# Blinkr
+<p align="center">
+  <img src="docs/banner.svg" alt="Blinkr. A small, quiet browser for Windows" width="100%">
+</p>
 
-A small portable browser for Windows 10 and 11 (64-bit). One exe, under 1 MB. The window, tabs and pages of its
-own are native Rust. Websites are drawn by the Microsoft Edge WebView2 runtime that Windows 11 already includes
-(most Windows 10 PCs have it too).
+<p align="center">
+  <b><a href="../../releases/latest">Download</a></b> ·
+  <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
+  <a href="#how-it-fits-in-1-mb">How it works</a> ·
+  <a href="#build-it">Build it</a> ·
+  <a href="docs/GUIDE.md">Full guide</a>
+</p>
 
-Made by Yova, https://www.linkedin.com/in/yovaraj
+Blinkr is a whole web browser in one exe of less than 1 MB. There is nothing to install. Put it in a folder or on a USB
+stick, open it, and everything it remembers stays in a folder beside it.
 
-## Use it
+It is written in Rust and shows websites with Microsoft Edge WebView2, the Chromium engine that Windows 11 already has.
 
-Put `Blinkr.exe` in any folder you can write to and open it. It creates one folder beside itself, `Blinkr Data`,
-with your bookmarks, history, settings, open tabs and the engine's cookies and cache. Nothing is installed and
-nothing is written to the registry, unless you use Make default (see below). To move it, copy the exe and the folder together. To remove it, delete both.
+![Blinkr's home page with the Stargaze wallpaper: tabs on the left, a clock, a search box and bookmarks](docs/home.jpg)
 
-- If the folder is read-only (for example Program Files), it uses `%LOCALAPPDATA%\Blinkr` instead.
-- Cookies and saved passwords are locked by the engine to one Windows account. On another PC your bookmarks,
-  history and tabs come along, but you will need to sign in to sites again.
-- The exe is not code-signed, so SmartScreen may warn the first time. More info > Run anyway.
+## A tab that closes itself
 
-## First start
+Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> and you get a **Blink tab**. It keeps no history and counts down in
+the sidebar. After 10 minutes it is gone, and its cookies go with the last one. You can set it to 5, 10, 30 or 60 minutes.
 
-A four-page tour asks for a look, a DNS service, what the Home button opens, and a name for the greeting. It can also
-copy bookmarks from Chrome, Edge, Brave, Vivaldi or Opera. Nothing is loaded from the web until it ends. To see it
-again: Settings > About > Play again.
+Use it for the gift you are looking up, the one-time login, or the search you don't want suggested back to you.
 
-## What it can do
+![A Blink tab in the sidebar, showing 10 minutes left](docs/blink.jpg)
 
-- **Home button.** Opens Blinkr's own page or any website you set in Settings > Home page. The same page opens at
-  start when there are no tabs to reopen. You can also open a site and choose "Use this page as home" in the menu.
-- **Look.** Eight wallpapers, twelve theme colors, light and dark, bookmarks bar on or off. The wallpapers are
-  calculated, not image files, which keeps the exe small.
-- **Blink tab** (Ctrl+Shift+B). A private tab that closes itself after 5 minutes to 1 hour. It leaves no history, and
-  its cookies go when the last one closes.
-- **Reader mode** (F9) shows just the text of an article. **Picture-in-picture** (Alt+P) floats a video over
-  other windows.
-- **Memory.** Idle tabs sleep. Above the memory limit other tabs sleep at once. Idle tabs can also be dropped from
-  memory; they load again when you open them, but text typed into forms is lost.
-- **Make default** (Settings > General) adds Blinkr to the browser list in Windows, for your account only, and opens
-  the Windows page where you choose it. This is the one thing that writes to the registry. Remove takes it out again,
-  so press Remove before you delete Blinkr, and Make default again if you move it.
+## Pick who looks up your sites
 
-## DNS
+Every site name you open is looked up by a DNS service. In most browsers that choice is deep in the settings. In Blinkr
+it is a page in the first-run tour and a shield button at the top of the window.
 
-The shield button at the top shows the DNS service in use and changes it. AdGuard is chosen at first, which also
-blocks ads and trackers. The same choice is in Settings > DNS. Only this browser uses the choice, and every choice except System
-is encrypted (DNS-over-HTTPS). After a change, open pages reload.
+AdGuard is selected at first, and it blocks ads and trackers. There are 13 other services, or you can type your own
+address. All of them are encrypted (DNS-over-HTTPS), and the choice affects only Blinkr. Choose System to follow Windows.
 
-System, Cloudflare, Google, Quad9, OpenDNS, AdGuard, NextDNS, Control D, CleanBrowsing, AliDNS, Yandex, DNS.SB, Gcore,
-Cloudflare Family, CleanBrowsing Family, and Custom for any other DNS-over-HTTPS address.
+![The DNS page of the first-run tour, with AdGuard selected](docs/dns.jpg)
 
-- Comodo Secure DNS, Verisign (now UltraDNS) and Alternate DNS are not in the list: no working DNS-over-HTTPS address
-  was found for them, and the web engine cannot be given a plain DNS IP. To use one, set its IP in Windows and keep
-  System here.
-- If the chosen server cannot be reached, sites do not open. There is no quiet fallback to the Windows DNS. The shield
-  changes color when a site is not found.
-- The engine turns encrypted DNS off on PCs that are joined to a company domain, have Edge policies set, or have
-  Windows parental controls on. The Windows DNS is then used.
-- WebView2 has no official DNS setting. The choice is written into the engine's own `Local State` file, so a future
-  WebView2 update could stop it from working.
-- To add or change a provider, edit the `DNS` table in `src/store.rs`.
+## Wallpapers made of maths
 
-## Keys
+There is not one picture file behind these. Each wallpaper is calculated by [`src/scene.rs`](src/scene.rs), in about 230
+lines, so they add almost nothing to the exe. Songket is named after the Malay cloth woven with gold thread.
+
+| | | |
+| :---: | :---: | :---: |
+| ![Dusk](docs/dusk.jpg) | ![Moon dunes](docs/dunes.jpg) | ![Reef](docs/reef.jpg) |
+| **Dusk** | **Moon dunes** | **Reef** |
+| ![Ink](docs/ink.jpg) | ![Songket](docs/songket.jpg) | ![Tide, in light mode](docs/tide.jpg) |
+| **Ink** | **Songket** | **Tide**, in light mode |
+
+Stargaze is the one at the top of this page. Twelve theme colours go with them, in dark or light.
+
+## What else is in there
+
+- **Ad and tracker blocking**, on from the start, on top of what your DNS service blocks
+- **Sleeping tabs** and a memory limit you set
+- **Reader mode** (<kbd>F9</kbd>) and **picture-in-picture** (<kbd>Alt</kbd> <kbd>P</kbd>)
+- **Private windows**, with their own folder that is deleted when you close them
+- **A Home button** that opens Blinkr's page or any website you choose
+- **Bookmark import** from Chrome, Edge, Brave, Vivaldi and Opera
+- **Five search engines:** Google, DuckDuckGo, Bing, Brave and Startpage
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
 
 | Keys | Action |
 | --- | --- |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | New tab, close, reopen |
 | Ctrl+Tab, Ctrl+1 to 9 | Switch tab |
 | Ctrl+L | Address box |
+| Ctrl+Shift+B, Ctrl+Shift+N | Blink tab, private window |
+| Alt+Home, Alt+Left, Alt+Right, F5 | Home, back, forward, reload |
 | Ctrl+D, Ctrl+Shift+O | Bookmark this page, all bookmarks |
 | Ctrl+H, Ctrl+J, Ctrl+comma | History, downloads, settings |
-| Ctrl+B | Small sidebar |
-| Ctrl+Shift+S | Put other tabs to sleep |
-| Ctrl+Shift+N, Ctrl+Shift+B | Private window, Blink tab |
+| Ctrl+F, Ctrl+P | Find, print |
 | F9, Alt+P | Reader mode, picture-in-picture |
-| Alt+Home | Home |
-| Ctrl+F, Ctrl+P, Ctrl+plus, Ctrl+minus | Find, print, zoom (on a page) |
-| Alt+Left, Alt+Right, F5, F11 | Back, forward, reload, full screen |
+| Ctrl+B, Ctrl+Shift+S, F11 | Small sidebar, sleep other tabs, full screen |
 
-Middle-click closes a tab. Drag tabs to reorder them. Right-click a tab for more.
+</details>
 
-## Make it yours
+## Get started
 
-- **Name, author, website, copyright:** edit `brand.txt`. It feeds the title, the About section, the data folder
-  name and the exe's Properties.
-- **Icon:** replace `assets/app.ico`. The mark in the sidebar is `Canvas::logo` in `src/gfx.rs`.
-- **Colors:** `ACCENTS` and `col()` in `src/ui.rs`.
-- **Wallpapers:** `src/scene.rs`.
+1. Download the zip from [Releases](../../releases/latest) and unzip it into a folder you can write to.
+2. Open `Blinkr.exe`. A four-page tour asks for a look, a DNS service, a Home page and your name.
 
-## Build
+You need 64-bit Windows 10 or 11. The exe is not code-signed, so SmartScreen may warn you the first time: choose
+**More info**, then **Run anyway**.
 
-On Windows: install Rust from rustup.rs with the Visual C++ build tools, then
+To move Blinkr, copy the exe and its `Blinkr Data` folder together. To remove it, delete both. If you made it your default
+browser, press Remove in Settings > General first.
 
-    cargo build --release
+## How it fits in 1 MB
 
-On Linux: `apt install mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, then
+A browser has two halves: a shell (window, tabs, menus) and an engine that turns web pages into pixels. The engine is the
+enormous half, and Windows already has one. Blinkr brings only the shell.
 
-    cargo build --release --target x86_64-pc-windows-gnu
+```mermaid
+flowchart LR
+  subgraph exe["Blinkr.exe, under 1 MB"]
+    ui["Window, tabs, menus<br>native Rust and Win32"] --> app["State and<br>one event queue"]
+  end
+  app <--> engine["Edge WebView2<br>already in Windows"]
+  app <--> data[("Blinkr Data<br>beside the exe")]
+  engine <--> web(("The web"))
+```
 
-The Linux build carries Microsoft's `WebView2Loader.dll` inside the exe and writes it to the data folder.
-The Visual C++ build links it in directly.
+- **No web page draws the interface.** Rust paints the tabs, menus, settings and tour straight onto the window.
+- **The engine starts late.** Until you open a site, no WebView2 process is running.
+- **Reopened tabs cost almost nothing.** Each is only a title and an address until you click it.
 
-## Not included
+| File | Job |
+| --- | --- |
+| [`src/main.rs`](src/main.rs) | Start-up, window, keyboard |
+| [`src/app.rs`](src/app.rs) | Tabs, state and events |
+| [`src/ui.rs`](src/ui.rs) | Layout, painting, menus, settings, tour |
+| [`src/web.rs`](src/web.rs) | Everything that talks to WebView2 |
+| [`src/gfx.rs`](src/gfx.rs), [`src/scene.rs`](src/scene.rs) | Drawing, icons and wallpapers |
+| [`src/store.rs`](src/store.rs) | Saved files, DNS list, blocked domains |
+| [`src/shell.rs`](src/shell.rs) | The default browser entry in Windows |
+| [`src/reader.js`](src/reader.js), [`src/float.js`](src/float.js) | Reader mode and picture-in-picture |
 
-Extensions, sync, Google sign-in, automatic updates, other languages.
+## Build it
+
+On Windows, install [Rust](https://rustup.rs) with the Visual C++ build tools, then:
+
+```sh
+cargo build --release
+```
+
+On Linux (Debian or Ubuntu), build the Windows exe with MinGW:
+
+```sh
+sudo apt install mingw-w64
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --target x86_64-pc-windows-gnu
+```
+
+The name, tagline, author and copyright are all in [`brand.txt`](brand.txt).
+
+## Good to know
+
+- Blinkr is young, and version 0.5.0 has been tested on a Windows emulator, not yet on many real PCs. If something
+  breaks on yours, please open an issue.
+- It has no extensions, accounts, sync, automatic updates or languages other than English.
+- WebView2 has no official DNS setting, so Blinkr writes your choice into the engine's own file. A future WebView2 update
+  could affect that, and the engine ignores the choice on company-managed PCs and with Windows parental controls.
+- Private windows and Blink tabs keep traces off your PC. They don't make you anonymous to websites or your network.
+
+## Licence
+
+© 2026 Yova. You may use Blinkr free of charge, share unchanged copies, and read and build the source for your own use.
+Please ask first if you want to sell it, publish a changed version, or use its name or logo.
+
+Parts of Blinkr follow the source of [Madify](https://github.com/madriztra/Madify-Source) by madriztra, under the MIT
+licence. That and the other notices are in [`THIRD-PARTY.txt`](THIRD-PARTY.txt).
+
+---
+
+Made by [Yova](https://www.linkedin.com/in/yovaraj) · [yovaraj@gmail.com](mailto:yovaraj@gmail.com)
