@@ -1,12 +1,13 @@
 # Blinkr guide
 
-A small portable browser for Windows 10 and 11 (64-bit). One exe, under 1 MB. The window, tabs and pages of its
+**A portable browser** for Windows 10 and 11 (64-bit). One exe of about 1 MB, nothing to install. Keep it in a folder
+or on a USB stick and take it with you. The window, tabs and pages of its
 own are native Rust. Websites are drawn by the Microsoft Edge WebView2 runtime that Windows 11 already includes
 (most Windows 10 PCs have it too).
 
 Made by Yova, https://www.linkedin.com/in/yovaraj
 
-## Use it
+## Use it anywhere
 
 Put `Blinkr.exe` in any folder you can write to and open it. It creates one folder beside itself, `Blinkr Data`,
 with your bookmarks, history, settings, open tabs and the engine's cookies and cache. Nothing is installed and
@@ -25,8 +26,9 @@ again: Settings > About > Play again.
 
 ## What it can do
 
-- **Home button.** Opens Blinkr's own page or any website you set in Settings > Home page. The same page opens at
-  start when there are no tabs to reopen. You can also open a site and choose "Use this page as home" in the menu.
+- **Tabs** run across the top. Settings > Appearance > Tabs moves them to a sidebar. A new tab shows Blinkr's own page.
+- **Home button.** Opens google.com at first. Settings > Home page changes it to any website or to Blinkr's own page.
+  The same page opens at start when there are no tabs to reopen. You can also open a site and choose "Use this page as home" in the menu.
 - **Look.** Eight wallpapers, twelve theme colors, light and dark, bookmarks bar on or off. The wallpapers are
   calculated, not image files, which keeps the exe small.
 - **Blink tab** (Ctrl+Shift+B). A private tab that closes itself after 5 minutes to 1 hour. It leaves no history, and
@@ -35,6 +37,10 @@ again: Settings > About > Play again.
   other windows.
 - **Memory.** Idle tabs sleep. Above the memory limit other tabs sleep at once. Idle tabs can also be dropped from
   memory; they load again when you open them, but text typed into forms is lost.
+  The meter beside the address box shows what Blinkr and the web engine use. Click it to put other tabs to sleep.
+- **YouTube ads.** Blinkr takes ads out of the data YouTube sends to its player. One that still starts is muted and
+  skipped. YouTube works against this and changes often, so it can stop working or make YouTube complain. Settings >
+  Privacy switches it off. The script is `src/youtube.js`.
 - **Make default** (Settings > General) adds Blinkr to the browser list in Windows, for your account only, and opens
   the Windows page where you choose it. This is the one thing that writes to the registry. Remove takes it out again,
   so press Remove before you delete Blinkr, and Make default again if you move it.
@@ -68,7 +74,7 @@ Cloudflare Family, CleanBrowsing Family, and Custom for any other DNS-over-HTTPS
 | Ctrl+L | Address box |
 | Ctrl+D, Ctrl+Shift+O | Bookmark this page, all bookmarks |
 | Ctrl+H, Ctrl+J, Ctrl+comma | History, downloads, settings |
-| Ctrl+B | Small sidebar |
+| Ctrl+B | Bookmarks bar on or off. With tabs at the side: small sidebar |
 | Ctrl+Shift+S | Put other tabs to sleep |
 | Ctrl+Shift+N, Ctrl+Shift+B | Private window, Blink tab |
 | F9, Alt+P | Reader mode, picture-in-picture |
@@ -77,6 +83,28 @@ Cloudflare Family, CleanBrowsing Family, and Custom for any other DNS-over-HTTPS
 | Alt+Left, Alt+Right, F5, F11 | Back, forward, reload, full screen |
 
 Middle-click closes a tab. Drag tabs to reorder them. Right-click a tab for more.
+
+## Make it yours
+
+- **Name, author, website, copyright:** edit `brand.txt`. It feeds the title, the About section, the data folder
+  name and the exe's Properties.
+- **Icon:** replace `assets/app.ico`. The mark in the sidebar is `Canvas::logo` in `src/gfx.rs`.
+- **Colors:** `ACCENTS` and `col()` in `src/ui.rs`.
+- **Wallpapers:** `src/scene.rs`. The verse on the Sanskrit one is the Pavamana mantra of the Brihadaranyaka
+  Upanishad, kept as letter outlines in `assets/verse.txt`.
+
+## Build
+
+On Windows: install Rust from rustup.rs with the Visual C++ build tools, then
+
+    cargo build --release
+
+On Linux: `apt install mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, then
+
+    cargo build --release --target x86_64-pc-windows-gnu
+
+The Linux build carries Microsoft's `WebView2Loader.dll` inside the exe and writes it to the data folder.
+The Visual C++ build links it in directly.
 
 ## Not included
 

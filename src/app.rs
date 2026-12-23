@@ -42,6 +42,8 @@ pub const TIMER_SPIN: usize = 2;
 pub const TIMER_DL: usize = 3;
 /// Waiting for the old engine to stop, so that a new one can start.
 pub const TIMER_ENGINE: usize = 4;
+/// The pointer has rested on something, so say what it is.
+pub const TIMER_TIP: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cmd {
@@ -87,6 +89,7 @@ pub enum Ev {
     Spin,
     DlTick,
     EngineWait,
+    Tip,
     /// A DNS server was picked, by its place in the list.
     DnsPick(usize),
     /// Restart the engine if it is not using the chosen DNS yet.
@@ -224,6 +227,7 @@ pub struct App {
     hwnd: HWND,
     edit: HWND,
     drop: HWND,
+    tip: HWND,
     dir: PathBuf,
     engine_dir: PathBuf,
     private: bool,
@@ -262,6 +266,8 @@ pub struct App {
     scroll: i32,
     scroll_max: i32,
     side_scroll: i32,
+    /// Scroll the tabs across the top until the active one is in sight.
+    show_tab: bool,
     editing: bool,
     /// The text box is on this settings row instead. 0 = it is not.
     field: u8,
@@ -384,16 +390,18 @@ fn fault(e: &windows::core::Error) -> String {
 }
 
 impl App {
-    pub fn new(hwnd: HWND, edit: HWND, drop: HWND, dir: PathBuf, engine_dir: PathBuf, private: bool, dpi: i32) -> Self {
+    pub fn new(hwnd: HWND, edit: HWND, drop: HWND, tip: HWND, dir: PathBuf, engine_dir: PathBuf, private: bool, dpi: i32) -> Self {
         let mut set: Settings = load(&dir, "settings.json").unwrap_or_default();
         set.engine = set.engine.min(ENGINES.len() - 1);
         set.dns = set.dns.min(DNS_OWN);
         set.accent = set.accent.min(ui::ACCENTS.len() - 1);
         set.wall = set.wall.min(scene::WALLS.len() - 1);
+        set.upgrade();
         if !set.toured && set.dns == 0 {
             set.dns = DNS_START; // from a version whose default was System; the tour asks
         }
         web::BLOCKING.set(set.block);
+        web::YOUTUBE.set(set.youtube);
         let start = |u: &str, t: &str| Mark { url: u.into(), title: t.into() };
         let marks = load(&dir, "bookmarks.json").unwrap_or_else(|| {
             vec![start("https://www.google.com/", "Google"), start("https://www.youtube.com/", "YouTube"), start("https://www.wikipedia.org/", "Wikipedia")]
@@ -404,7 +412,7 @@ impl App {
             .map(|d| Dl { tab: 0, op: None, state: if d.note.is_empty() { DlState::Done } else { DlState::Failed("") }, total: d.bytes, speed: 0, d })
             .collect();
         let mut a = Self {
-            hwnd, edit, drop, engine_dir, private, set,
+            hwnd, edit, drop, tip, engine_dir, private, set,
             fault: String::new(),
             history: if private { vec![] } else { load(&dir, "history.json").unwrap_or_default() },
             history_dirty: false,
@@ -435,6 +443,7 @@ impl App {
             scroll: 0,
             scroll_max: 0,
             side_scroll: 0,
+            show_tab: false,
             editing: false,
             field: 0,
             field_box: RECT::default(),
@@ -469,6 +478,7 @@ impl App {
         for f in ["account.json", "account.img"] {
             let _ = std::fs::remove_file(a.dir.join(f));
         }
+        a.start_tip();
         a.mem = web::memory(None);
         a.tour = (!private && !a.set.toured).then_some(0);
         a.set_font();
@@ -648,6 +658,7 @@ impl App {
         self.active = i.min(self.tabs.len() - 1);
         self.tabs[self.active].seen = now;
         self.page_full = false;
+        self.show_tab = true;
         self.zoom_pct = self.view().map_or(100, |v| v.zoom_now());
         self.enter();
     }
@@ -1369,7 +1380,8 @@ impl App {
             Ev::Tick => return self.tick(),
             Ev::Spin => {
                 self.spin = (self.spin + 14.0) % 360.0;
-                let r = RECT { right: self.layout().side, ..self.client() };
+                let (l, all) = (self.layout(), self.client());
+                let r = if l.strip > 0 { RECT { bottom: l.strip, ..all } } else { RECT { right: l.side, ..all } };
                 let _ = unsafe { InvalidateRect(Some(self.hwnd), Some(&r), false) };
                 return false;
             }
@@ -1378,6 +1390,10 @@ impl App {
                 if self.env_wait.is_some() && self.env_creating {
                     self.start_engine();
                 }
+            }
+            Ev::Tip => {
+                self.show_tip();
+                return false;
             }
             Ev::DnsPick(n) => self.pick_dns(n),
             Ev::DnsApply => {
@@ -1410,6 +1426,7 @@ impl App {
             Ev::Up(x, y) => self.mouse_up(x, y),
             Ev::Move(x, y, held) => return self.mouse_move(x, y, held),
             Ev::Leave => {
+                self.hide_tip();
                 self.hover = None;
             }
             Ev::Wheel(d) => return self.wheel(d),
@@ -1578,7 +1595,11 @@ impl App {
             Cmd::Open(p) => self.open_page(p),
             Cmd::Private => self.acts.push(Act::Private),
             Cmd::Rail => {
-                self.set.rail = !self.set.rail;
+                if self.set.tabs_side {
+                    self.set.rail = !self.set.rail;
+                } else {
+                    self.set.marks_bar = !self.set.marks_bar;
+                }
                 self.save_settings();
             }
             Cmd::Full => {

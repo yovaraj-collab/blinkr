@@ -24,7 +24,7 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Controls::{TOOLTIPS_CLASSW, TTS_ALWAYSTIP, TTS_NOPREFIX, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -155,10 +155,13 @@ unsafe fn run(dir: PathBuf, engine: PathBuf, private: bool, url: Option<String>,
         0, 0, 10, 10, Some(hwnd), None, Some(inst), None,
     )?;
     let drop = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, DROP, None, WS_POPUP, 0, 0, 10, 10, Some(hwnd), None, Some(inst), None)?;
+    let tip = CreateWindowExW(
+        WS_EX_TOPMOST, TOOLTIPS_CLASSW, None, WS_POPUP | WINDOW_STYLE(TTS_ALWAYSTIP | TTS_NOPREFIX), 0, 0, 0, 0, Some(hwnd), None, Some(inst), None,
+    ).unwrap_or_default();
     let round = DWMWCP_ROUND;
     let _ = DwmSetWindowAttribute(drop, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
 
-    APP.set(Some(App::new(hwnd, edit, drop, dir, engine, private, GetDpiForWindow(hwnd) as i32)));
+    APP.set(Some(App::new(hwnd, edit, drop, tip, dir, engine, private, GetDpiForWindow(hwnd) as i32)));
     // The tabs must exist first: showing the window sends WM_SIZE at once.
     let place = APP.with_borrow_mut(|a| {
         let a = a.as_mut()?;
@@ -303,6 +306,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             app::TIMER_SPIN => Ev::Spin,
             app::TIMER_DL => Ev::DlTick,
             app::TIMER_ENGINE => Ev::EngineWait,
+            app::TIMER_TIP => Ev::Tip,
             _ => Ev::Tick,
         }),
         WM_SETTINGCHANGE => dispatch(Ev::Theme),

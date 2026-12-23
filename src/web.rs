@@ -2,7 +2,7 @@
 //! Engine callbacks never touch app state. They only `post` an event for the main loop.
 use crate::app::{key_to_cmd, post, Ev};
 use crate::store::{is_blocked, BLOCKED};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -20,6 +20,8 @@ type Res<T> = windows::core::Result<T>;
 
 thread_local! {
     pub static BLOCKING: Cell<bool> = const { Cell::new(true) };
+    /// Take ads out of YouTube.
+    pub static YOUTUBE: Cell<bool> = const { Cell::new(true) };
     pub static BLOCK_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -164,6 +166,8 @@ pub struct View {
     pub shown: bool,
     /// A page has started to draw, so the colour behind it is white again, as pages expect.
     used: Rc<Cell<bool>>,
+    /// The engine's name for the YouTube script, while that is on.
+    youtube: Rc<RefCell<String>>,
 }
 
 fn paper(c: &ICoreWebView2Controller2, rgb: u32) {
@@ -194,9 +198,10 @@ fn stream_bytes(s: &IStream) -> Vec<u8> {
 impl View {
     pub fn new(ctl: ICoreWebView2Controller, env: &Env, id: u64, look: Look) -> Res<Self> {
         let web = unsafe { ctl.CoreWebView2()? };
-        let v = Self { ctl, web, asleep: false, shown: true, used: Default::default() };
+        let v = Self { ctl, web, asleep: false, shown: true, used: Default::default(), youtube: Default::default() };
         v.look(look);
         v.hook(env, id)?;
+        v.youtube(YOUTUBE.get());
         Ok(v)
     }
 
@@ -348,6 +353,23 @@ impl View {
             }
             if let Ok(s) = self.web.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
                 let _ = s.SetIsPasswordAutosaveEnabled(l.passwords);
+            }
+        }
+    }
+    /// Skip ads on YouTube, or stop doing so. Pages that are open change when they load again.
+    pub fn youtube(&self, on: bool) {
+        let old = std::mem::take(&mut *self.youtube.borrow_mut());
+        unsafe {
+            if !old.is_empty() {
+                let _ = self.web.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
+            }
+            if on {
+                let slot = self.youtube.clone();
+                let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, name| {
+                    *slot.borrow_mut() = name;
+                    Ok(())
+                }));
+                let _ = self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(include_str!("youtube.js")), &done);
             }
         }
     }

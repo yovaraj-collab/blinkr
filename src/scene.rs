@@ -3,8 +3,9 @@
 use crate::gfx::{mix, Surface};
 use windows::Win32::Graphics::Gdi::HDC;
 
-pub const WALLS: [&str; 8] = ["Tide", "Dusk", "Stargaze", "Moon dunes", "Reef", "Ink", "Songket", "Plain"];
+pub const WALLS: [&str; 8] = ["Tide", "Dusk", "Stargaze", "Moon dunes", "Reef", "Ink", "Sanskrit", "Plain"];
 pub const TIDE: usize = 0;
+const SANSKRIT: usize = 6;
 const PLAIN: usize = 7;
 
 /// Has a picture of its own, always dark enough for white text.
@@ -51,7 +52,7 @@ fn grade(stops: &[(f32, u32)], v: f32) -> u32 {
 }
 
 /// Colour at x, y, both counted in picture heights. `wide` is the width, `px` the height in pixels.
-fn pixel(n: usize, x: f32, y: f32, wide: f32, px: f32, accent: u32) -> u32 {
+fn pixel(n: usize, x: f32, y: f32, wide: f32, px: f32, accent: u32, verse: &Verse) -> u32 {
     let edge = |at: f32| ((y - at) * px + 0.5).clamp(0.0, 1.0);
     match n {
         1 => {
@@ -154,29 +155,128 @@ fn pixel(n: usize, x: f32, y: f32, wide: f32, px: f32, accent: u32) -> u32 {
             mix(c, mix(accent, 0xffffff, 0.35), smooth(0.60, 0.78, r) * 0.35)
         }
         _ => {
-            // Songket: gold thread on dark red cloth.
-            let size = 0.17;
-            let row = (y / size).floor();
-            let (u, v) = ((x / size + 0.5 * (row as i32 & 1) as f32).rem_euclid(1.0) - 0.5, (y / size).rem_euclid(1.0) - 0.5);
-            let aa = 1.6 / (size * px);
-            let line = |d: f32, w: f32| 1.0 - smooth(w, w + aa, d.abs());
-            let far = u.abs() + v.abs();
-            let r = (u * u + v * v).sqrt();
-            let petal = 0.115 + 0.055 * (v.atan2(u) * 8.0).cos();
-            let mut gold = line(far - 0.47, 0.014).max(line(far - 0.40, 0.006)).max(1.0 - smooth(petal, petal + aa, r));
-            gold = gold.max(line(r - 0.215, 0.008));
-            let (cu, cv) = (0.5 - u.abs(), 0.5 - v.abs());
-            gold = gold.max(1.0 - smooth(0.07, 0.07 + aa, cu + cv));
-            if r < 0.04 {
-                gold = 0.0;
+            // Sanskrit: a verse cut into temple stone and gilded, a lotus behind it, towers below.
+            let (cx, cy) = (x - wide * 0.5, y - 0.42);
+            let r = (cx * cx + cy * cy).sqrt();
+            let grain = fbm(x * 5.0, y * 5.0, 5);
+            let mut c = mix(grade(&[(0.0, 0x1a0e12), (0.55, 0x3a1a14), (0.85, 0x7a3a17), (1.0, 0xa85a1e)], y), 0x0d0608, 0.65 * smooth(0.3, 0.75, grain));
+            let gold = mix(0xe2aa4a, 0x8f5a20, smooth(0.35, 0.65, fbm(x * 2.2 + 7.0, y * 2.2, 3)));
+            // The three lines of the verse, over and over. They step back behind the clock and the search box.
+            let row = (y / LINE).floor();
+            let (cut, lip) = (verse.at(row as i32, x - wide * 0.5, y - row * LINE), verse.at(row as i32, x - wide * 0.5 - 0.0016, y - row * LINE - 0.0016));
+            let calm = smooth(0.30, 0.62, (cx * cx * 0.55 + cy * cy).sqrt()) * (0.25 + 0.75 * smooth(0.92, 0.66, y));
+            c = mix(c, 0x080304, lip * (0.25 + 0.4 * calm));
+            c = mix(c, gold, cut * (0.10 + 0.52 * calm));
+            c = mix(c, 0x080304, 0.5 * (1.0 - ((y - row * LINE) * px).min(1.6) / 1.6));
+            // Lotus: rings of petals, each ring turned by half a petal.
+            let turn = cx.atan2(-cy);
+            let mut lotus = 0.0f32;
+            for (count, inner, outer) in [(8.0f32, 0.075f32, 0.155f32), (16.0, 0.165, 0.245), (24.0, 0.255, 0.325)] {
+                for half in [0.0, 0.5] {
+                    let a = ((turn / std::f32::consts::TAU * count + half).rem_euclid(1.0) - 0.5) * 2.0;
+                    let tip = inner + (outer - inner) * (1.0 - a.abs().powf(1.7)).max(0.0).sqrt();
+                    lotus = lotus.max((1.3 - (r - tip).abs() * px * 0.8).clamp(0.0, 1.0) * if half == 0.0 { 1.0 } else { 0.45 });
+                }
+                lotus = lotus.max((1.2 - (r - inner).abs() * px).clamp(0.0, 1.0));
             }
-            let cloth = mix(0x4a1024, 0x300918, smooth(0.2, 0.5, far));
-            let weave = 0.86 + 0.14 * (if (y * 260.0) as i32 & 1 == 0 { x * 260.0 } else { x * 260.0 + 1.5 } * 1.05).sin();
-            let c = mix(cloth, mix(0xd9a441, 0x8a5a1c, fbm(x * 3.0, y * 3.0, 3)), gold);
-            // Darker in the middle, where the clock and search box sit.
-            let mid = ((x - wide * 0.5).powi(2) * 0.9 + (y - 0.45).powi(2) * 1.6).sqrt();
-            mix(0x14050b, c, weave * (0.34 + 0.5 * smooth(0.1, 0.75, mid)))
+            for ring in [0.338, 0.350] {
+                lotus = lotus.max((1.3 - (r - ring).abs() * px).clamp(0.0, 1.0));
+            }
+            c = mix(c, gold, lotus * 0.30);
+            // Temple towers: a curved spire, a ribbed disc and a finial.
+            c = mix(c, 0xf0a24a, 0.30 * smooth(0.40, 0.0, (y - 0.98).abs()) * smooth(0.95, 0.1, cx.abs()));
+            for (at, half, tall, tone) in TOWERS {
+                let (dx, up) = ((cx - at).abs(), (1.0 - y) / tall);
+                let ledge = 1.0 - 0.05 * smooth(0.72, 0.80, (up * 17.0).fract());
+                let body = half * if up < 0.10 { 1.12 } else { (1.0 - 0.86 * up.min(1.0).powf(2.3)) * ledge };
+                let reach = match up {
+                    _ if up < 0.80 => body,
+                    _ if up < 0.82 => half * 0.30,
+                    _ if up < 0.875 => half * 0.56 * (1.0 - ((up - 0.8475) / 0.0275).powi(2)).max(0.0).sqrt().max(0.4),
+                    _ if up < 0.935 => half * 0.22 * (1.0 - ((up - 0.905) / 0.03).powi(2)).max(0.0).sqrt().max(0.25),
+                    _ => half * (1.0 - up).max(-1.0) * 0.9,
+                };
+                // Upright bands catch the lamp light along their edges.
+                let band = if up < 0.80 { smooth(0.80, 1.0, (dx / body.max(1e-4) * 2.6).fract()) * 0.22 + 0.10 * smooth(0.72, 0.80, (up * 17.0).fract()) } else { 0.38 };
+                c = mix(c, mix(tone, 0xc87a34, band), ((reach - dx) * px + 0.5).clamp(0.0, 1.0));
+            }
+            c = mix(c, 0x0c0507, edge(0.968));
+            // Darker in the middle, for the words on top.
+            mix(c, 0x0c0608, 0.45 * smooth(0.55, 0.0, (cx * cx * 0.6 + cy * cy * 1.4).sqrt()))
         }
+    }
+}
+
+/// Height of one line of the verse, in picture heights.
+const LINE: f32 = 0.0885;
+/// Place from the middle, half the width, height, colour. The far ones come first.
+const TOWERS: [(f32, f32, f32, u32); 7] = [
+    (-0.35, 0.050, 0.23, 0x3a1a14), (0.36, 0.052, 0.25, 0x3a1a14), (0.88, 0.052, 0.24, 0x3a1a14),
+    (-0.80, 0.072, 0.35, 0x220e0d), (0.63, 0.080, 0.38, 0x220e0d), (-0.57, 0.092, 0.42, 0x14080a), (0.0, 0.056, 0.17, 0x14080a),
+];
+
+/// "From the unreal lead me to the real, from darkness to light, from death to immortality."
+/// The Pavamana mantra of the Brihadaranyaka Upanishad, as outlines, so it looks the same on every PC.
+/// One line of the file is one line of the verse: its width, then closed shapes of x y pairs. 400 units are one em.
+const VERSE: &str = include_str!("../assets/verse.txt");
+
+/// The verse drawn at the size it is needed: how much of each pixel the letters cover.
+struct Verse {
+    lines: Vec<(usize, Vec<u8>)>,
+    high: usize,
+    px: f32,
+}
+
+impl Verse {
+    fn new(px: f32) -> Self {
+        let high = (LINE * px).ceil() as usize;
+        let k = LINE * px / 640.0; // units to pixels
+        let lines = VERSE.lines().filter_map(|l| {
+            let (wide, shapes) = l.split_once('|')?;
+            let w = ((wide.parse::<f32>().ok()? + 150.0) * k).ceil() as usize; // and a gap before it starts again
+            let mut sides = vec![];
+            for s in shapes.split(';') {
+                let n: Vec<f32> = s.split(' ').filter_map(|v| v.parse().ok()).collect();
+                let p: Vec<(f32, f32)> = n.chunks_exact(2).map(|p| (p[0] * k, (p[1] + 440.0) * k)).collect();
+                sides.extend((0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])));
+            }
+            const FINE: usize = 4;
+            let mut sum = vec![0.0f32; w * high];
+            for sub in 0..high * FINE {
+                let y = (sub as f32 + 0.5) / FINE as f32;
+                let mut hits: Vec<(f32, i32)> = sides
+                    .iter()
+                    .filter(|(a, b)| (a.1 <= y) != (b.1 <= y))
+                    .map(|(a, b)| (a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1), if a.1 < b.1 { 1 } else { -1 }))
+                    .collect();
+                hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut depth = 0;
+                for i in 0..hits.len().saturating_sub(1) {
+                    depth += hits[i].1;
+                    let (a, b) = (hits[i].0.max(0.0), hits[i + 1].0.min(w as f32));
+                    if depth != 0 && b > a {
+                        for x in a as usize..(b.ceil() as usize).min(w) {
+                            let part = (b.min(x as f32 + 1.0) - a.max(x as f32)).max(0.0);
+                            sum[sub / FINE * w + x] += part / FINE as f32;
+                        }
+                    }
+                }
+            }
+            Some((w, sum.iter().map(|v| (v.min(1.0) * 255.0) as u8).collect()))
+        });
+        Self { lines: lines.collect(), high, px }
+    }
+
+    /// `x` from the middle of the picture, `y` from the top of the row, both in picture heights.
+    fn at(&self, row: i32, x: f32, y: f32) -> f32 {
+        let Some((w, ink)) = self.lines.get(row.rem_euclid(3) as usize) else { return 0.0 };
+        // Every second row starts half a line further on.
+        let shift = if row & 1 == 0 { *w as f32 * 0.5 } else { 0.0 };
+        let (x, y) = ((x * self.px + shift).floor() as i64, y * self.px);
+        if y < 0.0 || y as usize >= self.high {
+            return 0.0;
+        }
+        ink[y as usize * w + x.rem_euclid(*w as i64) as usize] as f32 / 255.0
     }
 }
 
@@ -185,6 +285,7 @@ pub fn render(like: HDC, n: usize, w: i32, h: i32, accent: u32) -> Surface {
     let (w, h) = (w.max(1) as usize, h.max(1) as usize);
     // Small previews are the full picture shrunk, or its detail would turn to noise.
     let fine = if h < 200 { 5 } else { 1 };
+    let verse = &if n == SANSKRIT { Verse::new((h * fine) as f32) } else { Verse { lines: vec![], high: 0, px: 0.0 } };
     let mut px = vec![0u32; w * h];
     let cores = std::thread::available_parallelism().map_or(2, |c| c.get()).min(16);
     let rows = h.div_ceil(cores * 4);
@@ -199,7 +300,7 @@ pub fn render(like: HDC, n: usize, w: i32, h: i32, accent: u32) -> Surface {
                     let mut sum = [0u32; 3];
                     for j in 0..fine * fine {
                         let (sx, sy) = ((x * fine + j % fine) as f32 + 0.5, (y * fine + j / fine) as f32 + 0.5);
-                        let c = pixel(n, sx / k, sy / k, w as f32 / h as f32, k, accent);
+                        let c = pixel(n, sx / k, sy / k, w as f32 / h as f32, k, accent, verse);
                         for (s, shift) in sum.iter_mut().zip([16, 8, 0]) {
                             *s += c >> shift & 255;
                         }
@@ -219,15 +320,26 @@ mod tests {
 
     #[test]
     fn wallpapers_leave_white_text_readable() {
+        let verse = Verse::new(800.0);
         for n in (0..WALLS.len()).filter(|&n| painted(n)) {
             // The strip behind the clock and the date.
             let mut sum = 0.0;
             for i in 0..400 {
                 let (x, y) = (0.55 + (i % 20) as f32 * 0.025, 0.12 + (i / 20) as f32 * 0.015);
-                let c = pixel(n, x, y, 1.6, 800.0, 0x54c7b4);
+                let c = pixel(n, x, y, 1.6, 800.0, 0x54c7b4, &verse);
                 sum += (c >> 16 & 255) as f32 * 0.3 + (c >> 8 & 255) as f32 * 0.59 + (c & 255) as f32 * 0.11;
             }
             assert!(sum / 400.0 < 130.0, "{} is too bright: {}", WALLS[n], sum / 400.0);
+        }
+    }
+
+    #[test]
+    fn verse_has_three_lines_of_letters() {
+        let v = Verse::new(800.0);
+        assert_eq!(v.lines.len(), 3);
+        for (w, ink) in &v.lines {
+            let part = ink.iter().map(|&i| i as f32).sum::<f32>() / 255.0 / ink.len() as f32;
+            assert!(ink.len() == w * v.high && (0.05..0.4).contains(&part), "{part}");
         }
     }
 }

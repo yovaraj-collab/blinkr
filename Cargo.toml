@@ -1,6 +1,6 @@
 [package]
 name = "blinkr"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "A small portable web browser for Windows on the WebView2 engine"
 

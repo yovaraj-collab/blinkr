@@ -4,6 +4,7 @@ use super::*;
 use windows::core::PCWSTR;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::Shell::{IsOS, ShellExecuteW, OS_DOMAINMEMBER};
 
 /// Name, colour on dark, colour on light.
@@ -23,9 +24,13 @@ pub const ACCENTS: [(&str, u32, u32); 12] = [
 ];
 pub const SUGGEST_H: i32 = 40;
 const TOP: i32 = 48;
+/// Height of the tabs across the top.
+const STRIP: i32 = 40;
 const SIDE: i32 = 236;
 const RAIL: i32 = 60;
 const TAB_H: i32 = 38;
+const TAB_MIN: i32 = 42;
+const TAB_MAX: i32 = 224;
 const BAR: i32 = 34;
 const ROW_H: i32 = 56;
 const SLEEP: [(u64, &str); 5] = [(1, "1 min"), (5, "5 min"), (15, "15 min"), (60, "1 hour"), (0, "Never")];
@@ -56,7 +61,7 @@ const KEYS: [(&str, &str); 24] = [
     ("History", "Ctrl+H"), ("Downloads", "Ctrl+J"),
     ("Find on page", "Ctrl+F"), ("Print", "Ctrl+P"),
     ("Reader mode", "F9"), ("Picture-in-picture", "Alt+P"),
-    ("Small sidebar", "Ctrl+B"), ("Sleep other tabs", "Ctrl+Shift+S"),
+    ("Bookmarks bar, or small sidebar", "Ctrl+B"), ("Sleep other tabs", "Ctrl+Shift+S"),
     ("Settings", "Ctrl+,"), ("Full screen", "F11"),
 ];
 const RUNTIME_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
@@ -65,6 +70,8 @@ const RUNTIME_URL: &str = "https://developer.microsoft.com/microsoft-edge/webvie
 pub struct Colors { pub bar: u32, pub page: u32, pub field: u32, pub hover: u32, pub line: u32, pub text: u32, pub dim: u32, pub accent: u32, pub on_accent: u32 }
 
 pub struct Layout {
+    /// Bottom of the tabs across the top. 0 when they are in the sidebar.
+    pub strip: i32,
     pub side: i32,
     pub top: i32,
     pub content: RECT,
@@ -159,12 +166,15 @@ impl App {
     pub fn layout(&self) -> Layout {
         let r = self.client();
         if self.full() || self.tour.is_some() {
-            return Layout { side: 0, top: 0, content: r };
+            return Layout { strip: 0, side: 0, top: 0, content: r };
         }
-        let side = self.s(if self.set.rail || r.right < self.s(720) { RAIL } else { SIDE });
-        let top = self.s(TOP);
+        let (strip, side) = match self.set.tabs_side {
+            true => (0, self.s(if self.set.rail || r.right < self.s(720) { RAIL } else { SIDE })),
+            false => (self.s(STRIP), 0),
+        };
+        let top = strip + self.s(TOP);
         let under = top + if self.bar_on() { self.s(BAR) } else { 0 };
-        Layout { side, top, content: RECT { left: side, top: under, right: r.right.max(side), bottom: r.bottom.max(under) } }
+        Layout { strip, side, top, content: RECT { left: side, top: under, right: r.right.max(side), bottom: r.bottom.max(under) } }
     }
     fn bar_on(&self) -> bool {
         self.set.marks_bar && !self.marks.is_empty()
@@ -172,6 +182,11 @@ impl App {
     /// Width of the DNS button in the top bar. Only its icon is left in a narrow window.
     fn dns_w(&self, l: &Layout) -> i32 {
         self.s(if l.content.right - l.side < self.s(800) { 36 } else { 124 })
+    }
+
+    /// Width of the memory meter beside the address box. Only its ring is left in a narrow window.
+    fn mem_w(&self, l: &Layout) -> i32 {
+        self.s(if l.content.right - l.side < self.s(800) { 36 } else { 96 })
     }
 
     /// Where the address box sits: in the top bar, or in the middle of the home page.
@@ -183,10 +198,15 @@ impl App {
             let y = l.content.top + self.home_top() + self.s(136);
             return rect(l.content.left + (w - bw) / 2, y, bw, self.s(52));
         }
-        // Keep clear of back, forward, reload and home on the left, DNS, menu and window buttons on the right.
-        let (a, b) = (l.side + self.s(160), l.content.right - self.s(202) - self.dns_w(&l));
-        let bw = (b - a).clamp(self.s(80), self.s(720));
-        rect(a + ((b - a - bw) / 2).max(0), self.s(7), bw, self.s(34))
+        self.bar_rect(&l)
+    }
+    /// The middle of the top bar: the address box, or room for a message.
+    fn bar_rect(&self, l: &Layout) -> RECT {
+        // Keep clear of back, forward, reload and home on the left. On the right are memory, DNS and menu, and
+        // the window buttons, or with tabs across the top the downloads.
+        let (a, b) = (l.side + self.s(160), l.content.right - self.s(if l.strip > 0 { 96 } else { 202 }) - self.dns_w(l) - self.mem_w(l));
+        let bw = (b - a).clamp(self.s(80), self.s(if l.strip > 0 { 900 } else { 720 }));
+        rect(a + ((b - a - bw) / 2).max(0), l.strip + self.s(7), bw, self.s(34))
     }
     fn home_top(&self) -> i32 {
         let c = self.layout().content;
@@ -195,7 +215,7 @@ impl App {
 
     /// For the window frame: 0 = not the title area, 1 = empty (drags the window), 2 = maximise button, 3 = another button.
     pub fn frame_at(&self, x: i32, y: i32) -> u8 {
-        if self.full() || y >= self.s(TOP) {
+        if self.full() || y >= self.layout().top.max(self.s(TOP)) {
             return 0;
         }
         match self.find(x, y) {
@@ -230,7 +250,11 @@ impl App {
                 c.fill(&r, self.col().bar);
                 if !self.full() {
                     self.paint_top(&c, &l);
-                    self.paint_side(&c, &l);
+                    if l.strip > 0 {
+                        self.paint_strip(&c, &l);
+                    } else {
+                        self.paint_side(&c, &l);
+                    }
                     self.paint_bar(&c, &l);
                 }
                 self.paint_page(&c, &l);
@@ -322,13 +346,36 @@ impl App {
         c.text(name, &RECT { left: r.left + self.s(31), right: r.right - self.s(8), ..r }, &self.fonts.small, if warn { ink } else { k.text }, LEFT);
     }
 
+    /// Memory in use. The ring fills towards the memory limit. Click it to put the other tabs to sleep.
+    fn paint_mem(&mut self, c: &Canvas, r: RECT) {
+        let k = self.col();
+        let hot = self.put_hit(r, Hit::SleepOthers);
+        let q = inset(&r, self.s(3));
+        c.round(&q, self.s(9), solid(if hot { k.hover } else { k.field }));
+        let (share, wide) = (self.mem_share(), r.right - r.left > self.s(60));
+        let (d, mid) = (self.s(15), (r.top + r.bottom) / 2);
+        let ring = rect(if wide { r.left + self.s(12) } else { (r.left + r.right - d) / 2 }, mid - d / 2, d, d);
+        let ink = match (share >= 1.0, self.dark) {
+            (true, true) => 0xf0a070,
+            (true, false) => 0xa8480f,
+            _ => k.accent,
+        };
+        c.arc(&ring, self.s(3) as f32, solid(mix(k.field, k.dim, 0.4)), 0.0, 360.0);
+        if share > 0.0 {
+            c.arc(&ring, self.s(3) as f32, solid(ink), 0.0, share * 360.0);
+        }
+        if wide {
+            let t = format!("{} MB", self.mem.0 + self.mem.1);
+            c.text(&t, &RECT { left: ring.right + self.s(7), right: r.right - self.s(5), ..r }, &self.fonts.small, k.text, LEFT);
+        }
+    }
+
     fn paint_top(&mut self, c: &Canvas, l: &Layout) {
         let k = self.col();
-        let (right, h) = (l.content.right, l.top);
-        let w = self.s(46);
+        let right = l.content.right;
         self.window_buttons(c, right, k.text, k.hover);
         let b = self.s(36);
-        let y = (h - b) / 2;
+        let y = l.strip + (l.top - l.strip - b) / 2;
         let (web, back, fwd, loading) = {
             let t = self.cur();
             (t.page == Page::Web, t.back, t.fwd, t.loading)
@@ -339,16 +386,28 @@ impl App {
         self.button(c, rect(x + b * 2, y, b, b), if loading { Icon::Stop } else { Icon::Reload }, Hit::Reload, web, None);
         let at_home = self.cur().page == Page::Home && !self.set.home_site;
         self.button(c, rect(x + b * 3, y, b, b), Icon::Home, Hit::Home, true, at_home.then_some(k.accent));
-        let mx = right - w * 3 - b - self.s(8);
+        let mx = right - b - self.s(8) - if l.strip > 0 { 0 } else { self.s(46) * 3 };
         self.button(c, rect(mx, y, b, b), Icon::Menu, Hit::Menu, true, None);
+        let mut dx = mx;
+        if l.strip > 0 {
+            dx -= b;
+            self.downloads_button(c, rect(dx, y, b, b));
+        }
         let dw = self.dns_w(l);
-        self.paint_dns(c, rect(mx - dw, y, dw, b));
+        self.paint_dns(c, rect(dx - dw, y, dw, b));
+        let mw = self.mem_w(l);
+        self.paint_mem(c, rect(dx - dw - mw, y, mw, b));
+        let r = self.bar_rect(l);
+        // The sidebar shows messages at its foot. Without it they take the place of the address for a moment.
+        let news = self.toast.as_ref().filter(|_| l.strip > 0 && !self.editing).map(|t| t.0.clone());
         if self.cur().page == Page::Home {
+            if let Some(t) = news {
+                c.text(&t, &r, &self.fonts.edit, k.text, CENTER);
+            }
             return;
         }
 
         // address pill
-        let r = self.box_rect();
         let hot = self.put_hit(r, Hit::Omni);
         c.round(&r, self.s(17), solid(if hot && !self.editing { mix(k.field, k.hover, 0.5) } else { k.field }));
         if self.editing {
@@ -357,6 +416,11 @@ impl App {
         let mid = (r.top + r.bottom) / 2;
         if self.editing {
             c.icon(Icon::Search, r.left + self.s(20), mid, self.s(17), k.dim);
+            return;
+        }
+        if let Some(t) = news {
+            c.dot((r.left + self.s(20)) as f32, mid as f32, self.s(4) as f32, solid(k.accent));
+            c.text(&t, &RECT { left: r.left + self.s(36), right: r.right - self.s(12), ..r }, &self.fonts.edit, k.text, LEFT);
             return;
         }
         if !web {
@@ -409,6 +473,75 @@ impl App {
         c.text(&l, &r, if size > self.s(24) { &self.fonts.bold } else { &self.fonts.small }, 0xffffff, CENTER);
     }
 
+    /// Opens the Downloads page. A ring around it fills while something is downloading.
+    fn downloads_button(&mut self, c: &Canvas, r: RECT) {
+        let k = self.col();
+        let here = self.cur().page == Page::Downloads;
+        self.button(c, r, Icon::Download, Hit::Page(Page::Downloads), true, here.then_some(k.accent));
+        let busy = self.dls.iter().filter(|d| d.state == DlState::Running).fold((0, 0), |a, d| (a.0 + d.d.bytes, a.1 + d.total));
+        if busy.1 > 0 {
+            let ring = rect((r.left + r.right) / 2 - self.s(16), (r.top + r.bottom) / 2 - self.s(16), self.s(32), self.s(32));
+            c.arc(&ring, self.s(2) as f32, solid(k.accent), 0.0, (busy.0 as f32 / busy.1 as f32).min(1.0) * 360.0);
+        }
+    }
+
+    /// Tabs across the top. They share the room, down to the width of an icon, and then they scroll.
+    fn paint_strip(&mut self, c: &Canvas, l: &Layout) {
+        let k = self.col();
+        let ls = self.s(22);
+        c.logo(self.s(14), (l.strip - ls) / 2, ls, k.accent, k.bar);
+        let mut x0 = self.s(46);
+        if self.private {
+            let w = c.width("Private", &self.fonts.bold);
+            c.text("Private", &rect(x0, 0, w, l.strip), &self.fonts.bold, k.text, LEFT);
+            x0 += w + self.s(12);
+        }
+        // Room for the new tab and Blink tab buttons, for a place to drag the window by, and for the window buttons.
+        let mut room = (l.content.right - self.s(46 * 3 + 34 * 2 + 28) - x0).max(self.s(TAB_MIN));
+        // The Blink tab button has its name on it, until the tabs need that room.
+        let blink_w = c.width("Blink tab", &self.fonts.small) + self.s(42);
+        let named = room - blink_w >= self.s(112) * self.tabs.len() as i32;
+        if named {
+            room -= blink_w - self.s(26);
+        }
+        let step = (room / self.tabs.len() as i32).clamp(self.s(TAB_MIN), self.s(TAB_MAX));
+        let total = step * self.tabs.len() as i32;
+        if std::mem::take(&mut self.show_tab) {
+            let at = step * self.active as i32;
+            self.side_scroll = self.side_scroll.clamp((at + step - room).min(at), at);
+        }
+        self.side_scroll = self.side_scroll.clamp(0, (total - room).max(0));
+        let area = RECT { left: x0, top: 0, right: x0 + total.min(room), bottom: l.strip };
+        unsafe {
+            SaveDC(c.dc);
+            IntersectClipRect(c.dc, area.left, area.top, area.right, area.bottom);
+        }
+        let tc = Canvas::new(c.dc); // takes over the clip
+        for i in 0..self.tabs.len() {
+            let r = rect(x0 + step * i as i32 - self.side_scroll, self.s(5), step - self.s(4), l.strip - self.s(7));
+            if r.right < area.left || r.left > area.right {
+                continue;
+            }
+            self.paint_tab(&tc, i, r, &area, step >= self.s(100));
+            if i != self.active && i + 1 != self.active {
+                tc.fill(&rect(r.right + self.s(2), l.strip / 2 - self.s(8), 1, self.s(17)), k.line);
+            }
+        }
+        drop(tc);
+        let _ = unsafe { RestoreDC(c.dc, -1) };
+        let (b, y) = (self.s(34), (l.strip - self.s(34)) / 2 + self.s(1));
+        self.button(c, rect(area.right, y, b, b), Icon::Plus, Hit::NewTab, true, None);
+        let q = rect(area.right + b + self.s(4), self.s(7), blink_w, l.strip - self.s(11));
+        if !named {
+            self.button(c, rect(area.right + b, y, b, b), Icon::Timer, Hit::BlinkTab, true, Some(k.accent));
+            return;
+        }
+        let hot = self.put_hit(q, Hit::BlinkTab);
+        c.round(&q, self.s(9), solid(if hot { k.hover } else { mix(k.bar, k.hover, 0.45) }));
+        c.icon(Icon::Timer, q.left + self.s(17), (q.top + q.bottom) / 2, self.s(17), k.accent);
+        c.text("Blink tab", &RECT { left: q.left + self.s(30), ..q }, &self.fonts.small, k.text, LEFT);
+    }
+
     fn paint_side(&mut self, c: &Canvas, l: &Layout) {
         let k = self.col();
         let wide = l.side > self.s(RAIL);
@@ -431,25 +564,22 @@ impl App {
             self.button(c, rect(l.side - b - self.s(6), (l.top - b) / 2, b, b), Icon::Panel, Hit::Rail, true, None);
         }
         // footer
-        let fh = self.s(if wide { 88 } else { 200 });
+        let fh = self.s(if wide { 88 } else { 164 });
         let fy = bottom - fh;
         let pages = [(Icon::Mark, Page::Marks), (Icon::Clock, Page::History), (Icon::Download, Page::Downloads), (Icon::Gear, Page::Settings)];
         let cur = self.cur().page;
         let b = self.s(40);
-        let busy = self.dls.iter().filter(|d| d.state == DlState::Running).fold((0, 0), |a, d| (a.0 + d.d.bytes, a.1 + d.total));
         for (n, (i, p)) in pages.into_iter().enumerate() {
             let n = n as i32;
             let r = if wide { rect(pad + n * (l.side - pad * 2 - b) / 3, fy + self.s(6), b, b) } else { rect((l.side - b) / 2, fy + self.s(6) + n * self.s(38), b, self.s(38)) };
-            self.button(c, r, i, Hit::Page(p), true, (cur == p).then_some(k.accent));
-            if p == Page::Downloads && busy.1 > 0 {
-                let ring = inset(&r, self.s(4));
-                let ring = rect(ring.left, (r.top + r.bottom) / 2 - self.s(16), self.s(32), self.s(32));
-                c.arc(&ring, self.s(2) as f32, solid(k.accent), 0.0, (busy.0 as f32 / busy.1 as f32).min(1.0) * 360.0);
+            if p == Page::Downloads {
+                self.downloads_button(c, r);
+            } else {
+                self.button(c, r, i, Hit::Page(p), true, (cur == p).then_some(k.accent));
             }
         }
-        // status line: what the pointer is on, then the latest message, then memory
+        // status line: what the pointer is on, then the latest message, then the sleeping tabs
         let sr = rect(pad, bottom - self.s(38), l.side - pad * 2, self.s(30));
-        let (own, eng) = self.mem;
         let hint = self.hover.and_then(|h| self.hint(h));
         if wide {
             let asleep = self.tabs.iter().filter(|t| t.view.as_ref().is_some_and(|v| v.asleep)).count();
@@ -460,8 +590,9 @@ impl App {
             let text = match (&hint, &self.toast) {
                 (Some(h), _) => h.clone(),
                 (_, Some(t)) => t.0.clone(),
-                _ if asleep > 0 => format!("{} MB in use, {asleep} asleep", own + eng),
-                _ => format!("{} MB in use", own + eng),
+                _ if asleep == 1 => "1 tab asleep".into(),
+                _ if asleep > 0 => format!("{asleep} tabs asleep"),
+                _ => "No tabs asleep".into(),
             };
             let talk = hint.is_none() && self.toast.is_some();
             let (mx, my) = (sr.left + self.s(14), (sr.top + sr.bottom) / 2);
@@ -471,12 +602,14 @@ impl App {
                 c.icon(Icon::Moon, mx, my, self.s(16), k.dim);
             }
             c.text(&text, &RECT { left: sr.left + self.s(28), right: sr.right - self.s(4), ..sr }, &self.fonts.small, if talk { k.text } else { k.dim }, LEFT);
-        } else {
-            c.text(&format!("{} MB", own + eng), &rect(0, sr.top, l.side, self.s(30)), &self.fonts.small, k.dim, CENTER);
         }
         // tabs
         let th = self.s(TAB_H);
-        let nr = rect(pad, l.top + self.s(2), l.side - pad * 2, th - self.s(2));
+        let bw = if wide { th } else { 0 }; // the Blink tab button beside it
+        let nr = rect(pad, l.top + self.s(2), l.side - pad * 2 - bw, th - self.s(2));
+        if wide {
+            self.button(c, rect(nr.right + self.s(2), nr.top, bw - self.s(2), nr.bottom - nr.top), Icon::Timer, Hit::BlinkTab, true, Some(k.accent));
+        }
         let hot = self.put_hit(nr, Hit::NewTab);
         c.round(&nr, self.s(9), solid(if hot { k.hover } else { mix(k.bar, k.hover, 0.45) }));
         let ink = if hot { k.text } else { k.dim };
@@ -510,7 +643,7 @@ impl App {
         let k = self.col();
         let id = self.tabs[i].id;
         let on = i == self.active;
-        let clip = RECT { top: r.top.max(area.top), bottom: r.bottom.min(area.bottom), ..r };
+        let clip = RECT { left: r.left.max(area.left), top: r.top.max(area.top), right: r.right.min(area.right), bottom: r.bottom.min(area.bottom) };
         self.put_hit(clip, Hit::Tab(id));
         let hot = matches!(self.hover, Some(Hit::Tab(x) | Hit::TabClose(x) | Hit::TabAudio(x)) if x == id);
         if on {
@@ -544,6 +677,11 @@ impl App {
             }
         }
         if !wide {
+            // In the strip the active tab can be closed even when only its icon is left.
+            if on && hot && !self.set.tabs_side {
+                c.round(&inset(&r, self.s(3)), self.s(8), solid(k.field));
+                self.button(c, r, Icon::Close, Hit::TabClose(id), true, None);
+            }
             return;
         }
         let ink = if on { k.text } else if asleep || unloaded { mix(k.dim, k.bar, 0.25) } else { mix(k.text, k.dim, 0.35) };
@@ -583,7 +721,15 @@ impl App {
             Hit::BarMark(i) => host_of(&self.marks.get(i)?.url).to_string(),
             Hit::BarMore => "All bookmarks".into(),
             Hit::Star => "Bookmark this page (Ctrl+D)".into(),
-            Hit::SleepOthers => "Put other tabs to sleep".into(),
+            Hit::SleepOthers if self.set.tabs_side => "Put other tabs to sleep".into(),
+            Hit::SleepOthers => format!("Memory in use: {} MB\r\nClick to put other tabs to sleep", self.mem.0 + self.mem.1),
+            Hit::NewTab => "New tab (Ctrl+T)".into(),
+            Hit::Menu => "Menu".into(),
+            Hit::BlinkTab => "New Blink tab (Ctrl+Shift+B)".into(),
+            Hit::Tab(id) if !self.set.tabs_side => {
+                let t = &self.tabs[self.index(id)?];
+                if t.page == Page::Web { format!("{}\r\n{}", t.label(), host_of(&t.url)) } else { t.label().into() }
+            }
             Hit::Tab(id) => {
                 let t = &self.tabs[self.index(id)?];
                 if t.page != Page::Web { return None }
@@ -591,6 +737,41 @@ impl App {
             }
             _ => return None,
         })
+    }
+
+    // ---- the small label under the pointer, for when there is no sidebar to show it in ----
+
+    fn tip_send(&self, msg: u32, wp: usize, text: &mut [u16]) {
+        let mut t = TTTOOLINFOW {
+            cbSize: size_of::<TTTOOLINFOW>() as u32,
+            uFlags: TTF_TRACK | TTF_ABSOLUTE,
+            hwnd: self.hwnd,
+            lpszText: windows::core::PWSTR(text.as_mut_ptr()),
+            ..Default::default()
+        };
+        unsafe { SendMessageW(self.tip, msg, Some(WPARAM(wp)), Some(LPARAM(&mut t as *mut _ as isize))) };
+    }
+    pub fn start_tip(&self) {
+        self.tip_send(TTM_ADDTOOLW, 0, &mut [0]);
+        unsafe { SendMessageW(self.tip, TTM_SETMAXTIPWIDTH, None, Some(LPARAM(self.s(420) as isize))) }; // allows two lines
+    }
+    pub fn hide_tip(&self) {
+        let _ = unsafe { KillTimer(Some(self.hwnd), TIMER_TIP) };
+        self.tip_send(TTM_TRACKACTIVATE, 0, &mut [0]);
+    }
+    pub fn show_tip(&self) {
+        self.hide_tip();
+        if self.set.tabs_side || self.pressed.is_some() || self.minimized {
+            return;
+        }
+        let Some(h) = self.hover else { return };
+        let (Some(text), Some(r)) = (self.hint(h), self.hits.iter().rev().find(|x| x.1 == h).map(|x| x.0)) else { return };
+        let mut p = POINT { x: r.left, y: r.bottom + self.s(6) };
+        let _ = unsafe { ClientToScreen(self.hwnd, &mut p) };
+        let mut text: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        self.tip_send(TTM_UPDATETIPTEXTW, 0, &mut text);
+        unsafe { SendMessageW(self.tip, TTM_TRACKPOSITION, None, Some(LPARAM((p.x & 0xffff | p.y << 16) as isize))) };
+        self.tip_send(TTM_TRACKACTIVATE, 1, &mut text);
     }
 
     fn paint_page(&mut self, c: &Canvas, l: &Layout) {
@@ -799,7 +980,7 @@ impl App {
     fn tour_page(&self, n: usize) -> (&'static str, &'static str, Vec<Line>) {
         let mut all: Vec<Line> = (0..SECTIONS.len()).flat_map(|s| self.settings(s)).collect();
         let (title, sub, ids): (_, _, &[u8]) = match n {
-            0 => (concat!("Welcome to ", env!("BRAND_NAME")), "Pick a look. You can change all of this later in Settings", &[44, 1, 0]),
+            0 => (concat!("Welcome to ", env!("BRAND_NAME")), "Pick a look. You can change all of this later in Settings", &[44, 1, 0, 45]),
             1 => ("Choose your DNS", "It turns site names into addresses. The shield button at the top changes it any time", &[10, FIELD_DNS, 13]),
             2 => ("Make it yours", "How the browser starts, searches and saves memory", &[20, FIELD_HOME, 3, 25, 6, 4, 23]),
             _ => ("One last thing", "Your name stays on this PC", &[FIELD_NAME, 36]),
@@ -1024,8 +1205,8 @@ impl App {
                 (1, "Theme", ACCENTS[set.accent].0.into(), Control::Swatches(set.accent)),
                 (0, "Color mode", "Automatic follows Windows".into(), pick(&["Automatic", "Dark", "Light"], set.mode.min(2) as usize)),
                 (23, "Bookmarks bar", "Your bookmarks below the address box".into(), Control::Switch(set.marks_bar)),
-                (2, "Small sidebar", "Show tabs as icons only. Ctrl+B".into(), Control::Switch(set.rail)),
-            ],
+                (45, "Tabs", "Across the top of the window, or in a sidebar".into(), pick(&["Top", "Side"], set.tabs_side as usize)),
+            ].into_iter().chain(set.tabs_side.then(|| (2, "Small sidebar", "Show tabs as icons only. Ctrl+B".into(), Control::Switch(set.rail)))).collect(),
             1 => {
                 let mut v = vec![(20, "Home button opens", "Also used at start when there are no tabs to reopen".into(), pick(&[concat!(env!("BRAND_NAME"), " page"), "A website"], set.home_site as usize))];
                 if set.home_site {
@@ -1049,6 +1230,7 @@ impl App {
                 let n = web::BLOCK_COUNT.get();
                 vec![
                     (6, "Block ads and trackers", if n == 1 { "1 request blocked since start".into() } else { format!("{n} requests blocked since start") }, Control::Switch(set.block)),
+                    (46, "Skip ads on YouTube", "Pages that are open change when you reload them".into(), Control::Switch(set.youtube)),
                     (29, "Blink tabs close after", "Private tabs that close themselves".into(), pick_of(BLINKS, set.blink_min, 1)),
                     (35, "Open a Blink tab", "No history. Cookies go when the last one closes. Ctrl+Shift+B".into(), Control::Button("Open")),
                     (7, "Offer to save passwords", "Kept by the web engine for this Windows account only".into(), Control::Switch(set.passwords)),
@@ -1387,6 +1569,16 @@ impl App {
             }
             35 => return self.open_blink(),
             36 => return self.acts.push(Act::Import),
+            45 => {
+                self.set.tabs_side = v == 1;
+                self.side_scroll = 0;
+                self.show_tab = true;
+            }
+            46 => {
+                self.set.youtube = !self.set.youtube;
+                web::YOUTUBE.set(self.set.youtube);
+                self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.youtube(self.set.youtube));
+            }
             44 => self.set.wall = n.min(scene::WALLS.len() - 1),
             32 => return self.acts.push(Act::Launch(self.dir.display().to_string())),
             33 => return self.open_new(&resolve(env!("BRAND_WEBSITE"), 0)),
@@ -1439,6 +1631,7 @@ impl App {
     // ---- mouse and keys on our own surfaces ----
 
     pub fn mouse_down(&mut self, x: i32, y: i32, button: u8) {
+        self.hide_tip();
         let h = self.find(x, y);
         match (button, h) {
             (0, Some(Hit::Tab(id))) => {
@@ -1585,12 +1778,15 @@ impl App {
     }
 
     pub fn mouse_move(&mut self, x: i32, y: i32, held: bool) -> bool {
-        if let (true, Some((Hit::Tab(id), _, py))) = (held, self.pressed) {
-            if self.dragging || (y - py).abs() > self.s(8) {
+        if let (true, Some((Hit::Tab(id), px, py))) = (held, self.pressed) {
+            let l = self.layout();
+            let moved = if l.strip > 0 { x - px } else { y - py };
+            if self.dragging || moved.abs() > self.s(8) {
                 self.dragging = true;
                 // Drop the tab into whichever slot the pointer is over.
                 let over = self.hits.iter().find_map(|h| match h.1 {
-                    Hit::Tab(o) if y >= h.0.top && y < h.0.bottom && x < self.layout().side => Some(o),
+                    Hit::Tab(o) if l.strip > 0 && x >= h.0.left && x < h.0.right => Some(o),
+                    Hit::Tab(o) if l.strip == 0 && y >= h.0.top && y < h.0.bottom && x < l.side => Some(o),
                     _ => None,
                 });
                 if let (Some(a), Some(b)) = (self.index(id), over.and_then(|o| self.index(o))) {
@@ -1606,7 +1802,12 @@ impl App {
             }
         }
         let h = self.find(x, y);
-        std::mem::replace(&mut self.hover, h) != h
+        let new = std::mem::replace(&mut self.hover, h) != h;
+        if new && !self.set.tabs_side {
+            self.hide_tip();
+            unsafe { SetTimer(Some(self.hwnd), TIMER_TIP, 600, None) };
+        }
+        new
     }
 
     pub fn wheel(&mut self, d: i32) -> bool {
@@ -1619,7 +1820,8 @@ impl App {
             self.stop_edit();
         }
         let step = -d * self.s(80) / 120;
-        if p.x < self.layout().side {
+        let l = self.layout();
+        if p.x < l.side || p.y < l.strip {
             self.side_scroll += step;
         } else {
             self.scroll = (self.scroll + step).clamp(0, self.scroll_max);
@@ -1698,7 +1900,8 @@ fn launch(file: &str, args: Option<&str>) {
 pub fn run(a: Act) {
     match a {
         Act::MainMenu(x, y) => {
-            let (web, zoom, dns) = APP.with_borrow(|a| a.as_ref().map_or((false, 0, 0), |a| (a.cur().page == Page::Web && a.cur().view.is_some(), a.zoom_pct, a.set.dns)));
+            let (web, zoom, dns, mem) = APP.with_borrow(|a| a.as_ref().map_or((false, 0, 0, 0), |a| (a.cur().page == Page::Web && a.cur().view.is_some(), a.zoom_pct, a.set.dns, a.mem.0 + a.mem.1)));
+            let mem = format!("Memory by tab\t{mem} MB");
             let zoom = format!("Actual size (now {zoom}%)");
             let dns = format!("DNS: {}", DNS[dns].0);
             let mut v = vec![(1, "New tab\tCtrl+T"), (15, "New Blink tab\tCtrl+Shift+B"), (2, "New private window\tCtrl+Shift+N"), (3, "Reopen closed tab\tCtrl+Shift+T"), SEP];
@@ -1707,7 +1910,7 @@ pub fn run(a: Act) {
                 v.extend([(6, "Zoom in\tCtrl++"), (7, "Zoom out\tCtrl+-"), (8, zoom.as_str()), (18, "Use this page as home"), SEP]);
             }
             v.extend([(9, "Bookmarks\tCtrl+Shift+O"), (10, "History\tCtrl+H"), (11, "Downloads\tCtrl+J"), SEP]);
-            v.extend([(19, dns.as_str()), (20, "Memory by tab"), (12, "Settings\tCtrl+,"), SEP, (13, "Full screen\tF11"), (14, "Exit")]);
+            v.extend([(19, dns.as_str()), (20, mem.as_str()), (21, "Put other tabs to sleep\tCtrl+Shift+S"), (12, "Settings\tCtrl+,"), SEP, (13, "Full screen\tF11"), (14, "Exit")]);
             let c = match menu(&v, Some((x, y))) {
                 1 => Cmd::NewTab,
                 2 => Cmd::Private,
@@ -1729,6 +1932,7 @@ pub fn run(a: Act) {
                 18 => Cmd::SetHome,
                 19 => return run(Act::DnsMenu(x, y)),
                 20 => Cmd::Tasks,
+                21 => Cmd::SleepOthers,
                 _ => return,
             };
             dispatch(Ev::Cmd(c));

@@ -70,12 +70,16 @@ pub fn doh_address(t: &str) -> Option<String> {
 pub struct Settings {
     pub engine: usize,
     pub block: bool,
+    /// Take ads out of YouTube.
+    pub youtube: bool,
     /// Minutes before a tab you are not using goes to sleep. 0 = never.
     pub sleep_min: u64,
     pub restore: bool,
     /// 0 = follow Windows, 1 = dark, 2 = light.
     pub mode: u8,
     pub accent: usize,
+    /// Tabs in a sidebar instead of across the top.
+    pub tabs_side: bool,
     /// Sidebar collapsed to icons.
     pub rail: bool,
     /// Position in `DNS` (saved by name, so the list can change), and the address typed for the last entry.
@@ -100,14 +104,30 @@ pub struct Settings {
     pub name: String,
     /// The first-time tour has been seen.
     pub toured: bool,
+    /// Which set of defaults these settings were made with. Files from before 0.6.0 do not say.
+    #[serde(default)]
+    pub rev: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            engine: 0, block: true, sleep_min: 5, restore: true, mode: 0, accent: 0, rail: false, dns: DNS_START, dns_own: String::new(), passwords: false,
-            wall: 1, marks_bar: true, home_site: false, home_url: String::new(), mem_limit: 800, drop_min: 0, blink_min: 10, name: String::new(), toured: false,
+            engine: 0, block: true, youtube: true, sleep_min: 5, restore: true, mode: 0, accent: 0, tabs_side: false, rail: false, dns: DNS_START, dns_own: String::new(), passwords: false,
+            wall: 1, marks_bar: true, home_site: true, home_url: HOME_START.into(), mem_limit: 800, drop_min: 0, blink_min: 10, name: String::new(), toured: false, rev: 1,
         }
+    }
+}
+
+/// What the Home button opens until something else is chosen.
+pub const HOME_START: &str = "https://www.google.com/";
+
+impl Settings {
+    /// Bring settings from an older version up to the present defaults, once.
+    pub fn upgrade(&mut self) {
+        if self.rev == 0 && !self.home_site && self.home_url.is_empty() {
+            (self.home_site, self.home_url) = (true, HOME_START.into());
+        }
+        self.rev = 1;
     }
 }
 
@@ -432,6 +452,19 @@ mod tests {
         assert_eq!(serde_json::from_str::<Settings>("{\"dns\":\"Gone\"}").unwrap().dns, 0);
         assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().dns, DNS_START);
         assert_eq!(DNS[DNS_START].0, "AdGuard");
+    }
+
+    #[test]
+    fn older_settings_get_the_new_home_once() {
+        let up = |s: &str| {
+            let mut v: Settings = serde_json::from_str(s).unwrap();
+            v.upgrade();
+            (v.home_site, v.home_url)
+        };
+        assert_eq!(up(r#"{"home_site":false,"home_url":""}"#), (true, HOME_START.into()));
+        assert_eq!(up(r#"{"home_site":true,"home_url":"https://a.b/"}"#), (true, "https://a.b/".into()));
+        assert_eq!(up(r#"{"home_site":false,"home_url":"https://a.b/"}"#), (false, "https://a.b/".into()));
+        assert_eq!(up(r#"{"home_site":false,"home_url":"","rev":1}"#), (false, String::new()));
     }
 
     #[test]
