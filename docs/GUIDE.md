@@ -78,27 +78,6 @@ Cloudflare Family, CleanBrowsing Family, and Custom for any other DNS-over-HTTPS
 
 Middle-click closes a tab. Drag tabs to reorder them. Right-click a tab for more.
 
-## Make it yours
-
-- **Name, author, website, copyright:** edit `brand.txt`. It feeds the title, the About section, the data folder
-  name and the exe's Properties.
-- **Icon:** replace `assets/app.ico`. The mark in the sidebar is `Canvas::logo` in `src/gfx.rs`.
-- **Colors:** `ACCENTS` and `col()` in `src/ui.rs`.
-- **Wallpapers:** `src/scene.rs`.
-
-## Build
-
-On Windows: install Rust from rustup.rs with the Visual C++ build tools, then
-
-    cargo build --release
-
-On Linux: `apt install mingw-w64`, `rustup target add x86_64-pc-windows-gnu`, then
-
-    cargo build --release --target x86_64-pc-windows-gnu
-
-The Linux build carries Microsoft's `WebView2Loader.dll` inside the exe and writes it to the data folder.
-The Visual C++ build links it in directly.
-
 ## Not included
 
 Extensions, accounts, sync, automatic updates, other languages.
