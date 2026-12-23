@@ -119,24 +119,6 @@ flowchart LR
 | [`src/shell.rs`](src/shell.rs) | The default browser entry in Windows |
 | [`src/reader.js`](src/reader.js), [`src/float.js`](src/float.js) | Reader mode and picture-in-picture |
 
-## Build it
-
-On Windows, install [Rust](https://rustup.rs) with the Visual C++ build tools, then:
-
-```sh
-cargo build --release
-```
-
-On Linux (Debian or Ubuntu), build the Windows exe with MinGW:
-
-```sh
-sudo apt install mingw-w64
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --target x86_64-pc-windows-gnu
-```
-
-The name, tagline, author and copyright are all in [`brand.txt`](brand.txt).
-
 ## Good to know
 
 - Blinkr is young, and version 0.5.0 has been tested on a Windows emulator, not yet on many real PCs. If something
