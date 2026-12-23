@@ -3,6 +3,7 @@
 //! One rule keeps this simple: every input, from Windows or from the engine, becomes an `Ev` in a queue,
 //! and `drain` handles them one at a time. Menus and dialogs run their own message loop, so they are
 //! collected as `Act`s and run only after the state is no longer borrowed.
+use crate::ads;
 use crate::gfx::*;
 use crate::scene;
 use crate::store::*;
@@ -295,6 +296,7 @@ pub struct App {
     timers: (bool, bool),
     toast: Option<(String, Instant)>,
     dl_seen: Instant,
+    pub filters: ads::Keeper,
 }
 
 pub fn post(ev: Ev) {
@@ -465,6 +467,7 @@ impl App {
             timers: (false, false),
             toast: None,
             dl_seen: Instant::now(),
+            filters: ads::Keeper::new(&dir, hwnd),
             marks,
             dir,
         };
@@ -488,6 +491,7 @@ impl App {
     }
 
     pub fn start(&mut self, url: Option<String>) {
+        self.look_for_rules();
         if !self.private && self.set.restore {
             if let Some(s) = load::<Session>(&self.dir, "session.json") {
                 for t in &s.tabs {
@@ -1505,6 +1509,7 @@ impl App {
             return;
         };
         let look = self.look();
+        self.filters.ready();
         let v = match (r, &self.env) {
             (Ok(c), Some(env)) => View::new(c, env, id, look),
             (Err(e), _) => {
@@ -1657,6 +1662,13 @@ impl App {
         }
     }
 
+    fn look_for_rules(&mut self) {
+        // The first-time tour comes before anything is loaded from the web.
+        if !self.private && self.tour.is_none() && self.set.toured && (self.set.block || self.set.youtube) {
+            self.filters.refresh(false);
+        }
+    }
+
     /// Every five seconds: put idle tabs to sleep, measure memory, save what changed.
     fn tick(&mut self) -> bool {
         let limit = Duration::from_secs(self.set.sleep_min * 60);
@@ -1679,6 +1691,12 @@ impl App {
                 slept = true;
             }
         }
+        self.look_for_rules();
+        let busy = self.filters.busy();
+        if self.filters.poll() {
+            self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.rules());
+        }
+        slept |= busy != self.filters.busy();
         self.save_all();
         let gone = self.toast.as_ref().is_some_and(|t| t.1.elapsed() > Duration::from_secs(4));
         if gone {

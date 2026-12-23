@@ -151,5 +151,20 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+== adblock (adblock-rust) by Brave ==
+Blinkr contains this library, unchanged, version 0.14.0. It is covered by the Mozilla Public License 2.0:
+https://mozilla.org/MPL/2.0/
+Its source code: https://github.com/brave/adblock-rust and https://crates.io/crates/adblock/0.14.0
+
+== Filter lists ==
+Not part of Blinkr. It downloads them to your PC from https://github.com/uBlockOrigin/uAssetsCDN
+uBlock Origin filters: GNU General Public License 3.0, https://github.com/uBlockOrigin/uAssets
+EasyList and EasyPrivacy: GNU General Public License 3.0 or Creative Commons Attribution-ShareAlike 3.0,
+https://easylist.to
+
 == Rust libraries ==
+addr, psl, psl-types, regex, regex-automata, regex-syntax, bitflags, itertools, either, idna, idna_adapter, utf8_iter,
+utf_types, percent-encoding, smallvec, rustc-hash, base64, arrayvec, thiserror, itoa: MIT or Apache-2.0.
+aho-corasick, memchr: MIT or Unlicense. seahash, zmij: MIT. flatbuffers (Google): Apache-2.0,
+https://www.apache.org/licenses/LICENSE-2.0
 windows (Microsoft), serde, serde_json: MIT or Apache-2.0. webview2-com: MIT.

@@ -4,6 +4,7 @@
 #[cfg(not(windows))]
 compile_error!("This is a Windows program. Build it with --target x86_64-pc-windows-gnu or -msvc.");
 
+mod ads;
 mod app;
 mod gfx;
 mod scene;

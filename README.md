@@ -1,23 +1,28 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Blinkr. A small, portable browser for Windows" width="100%">
+  <img src="docs/banner.svg" alt="Blinkr. Portable. Skips YouTube ads. Your choice of DNS." width="100%">
 </p>
 
 <p align="center">
   <b><a href="../../releases/latest">Download</a></b> ·
-  <a href="#take-it-with-you">Portable</a> ·
+  <a href="#portable-take-it-with-you">Portable</a> ·
+  <a href="#youtube-without-the-ads">YouTube ads</a> ·
+  <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
   <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
-  <a href="#how-it-fits-in-1-mb">How it works</a> ·
+  <a href="#how-it-fits-in-3-mb">How it works</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
-**Blinkr is a portable web browser: one exe of about 1 MB, with nothing to install.** Put it in a folder or on a USB stick,
-open it, and everything it remembers stays in a folder beside it.
+**Blinkr is a portable web browser for Windows that skips YouTube ads and lets you change your DNS from the toolbar.**
+
+- **Portable.** One exe of about 3 MB, with nothing to install. Run it from any folder or USB stick.
+- **Skips YouTube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
+- **Your choice of DNS.** 16 options behind one button. The change applies to Blinkr only, not to the rest of Windows.
 
 It is written in Rust and shows websites with Microsoft Edge WebView2, the Chromium engine that Windows 11 already has.
 
 ![Blinkr's home page with the Stargaze wallpaper: tabs across the top, a clock, a search box and bookmarks](docs/home.jpg)
 
-## Take it with you
+## Portable: take it with you
 
 ```text
 Any folder or USB stick
@@ -32,6 +37,38 @@ Any folder or USB stick
 On another PC you will need to sign in to websites again, because the engine locks cookies to one Windows account. If the
 folder can't be written to, Blinkr keeps its data in `%LOCALAPPDATA%\Blinkr` instead.
 
+## YouTube without the ads
+
+Blinkr takes the ads out before the video starts, so you press play and watch. There is nothing to add or set up.
+
+It works the way Brave does. The engine is [Brave's own open-source one](https://github.com/brave/adblock-rust), and the
+rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when YouTube changes
+something, the fix can reach you without a new version of Blinkr. The same lists block ads and trackers on other sites.
+
+Both parts have a switch in Settings > Privacy. YouTube works against ad blockers, so an ad may still get through at times
+(see [Good to know](#good-to-know)).
+
+![Privacy settings with switches for blocking ads and trackers and for skipping ads on YouTube](docs/privacy.jpg)
+
+## Change your DNS from the toolbar
+
+A DNS service turns a site's name into its address, and some of them block ads, trackers or harmful sites on the way. In most
+browsers that choice is deep in the settings. In Blinkr it is a page in the first-run tour and a shield button at the top of
+the window.
+
+| You want | Pick |
+| --- | --- |
+| Fewer ads and trackers | **AdGuard**, selected at first |
+| Protection from harmful sites | **Quad9**, **CleanBrowsing** or **OpenDNS** (phishing) |
+| No adult sites | **Cloudflare Family** or **CleanBrowsing Family** |
+| No filter | **Cloudflare**, **Google**, **Control D**, **Yandex** or **DNS.SB** |
+| Something else | **NextDNS**, **AliDNS**, **Gcore**, or **Custom** with your own address |
+| What Windows uses | **System** |
+
+Every option but System is encrypted (DNS-over-HTTPS), and the choice affects only Blinkr. Open pages reload when you change it.
+
+![The DNS page of the first-run tour, with AdGuard selected](docs/dns.jpg)
+
 ## A tab that closes itself
 
 Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> and you get a **Blink tab**. There is also a button beside your
@@ -40,16 +77,6 @@ tabs and one on the main page. A Blink tab keeps no history and counts down on t
 Use it for the gift you are looking up, the one-time login, or the search you don't want suggested back to you.
 
 ![A Blink tab on the Sanskrit wallpaper, showing 10 minutes left](docs/blink.jpg)
-
-## Pick who looks up your sites
-
-Every site name you open is looked up by a DNS service. In most browsers that choice is deep in the settings. In Blinkr
-it is a page in the first-run tour and a shield button at the top of the window.
-
-AdGuard is selected at first, and it blocks ads and trackers. There are 13 other services, or you can type your own
-address. All of them are encrypted (DNS-over-HTTPS), and the choice affects only Blinkr. Choose System to follow Windows.
-
-![The DNS page of the first-run tour, with AdGuard selected](docs/dns.jpg)
 
 ## Wallpapers made of maths
 
@@ -72,8 +99,6 @@ Stargaze is the one at the top of this page. Twelve theme colours go with them, 
 
 ## What else is in there
 
-- **Ad and tracker blocking**, on from the start, on top of what your DNS service blocks
-- **YouTube ads skipped**, with a switch in Settings (see [Good to know](#good-to-know))
 - **A memory meter** beside the address box. Click it to put other tabs to sleep
 - **Sleeping tabs** and a memory limit you set
 - **Tabs across the top**, or in a sidebar if you prefer
@@ -111,14 +136,14 @@ SmartScreen may warn you the first time: choose **More info**, then **Run anyway
 
 If you made Blinkr your default browser, press Remove in Settings > General before you delete it.
 
-## How it fits in 1 MB
+## How it fits in 3 MB
 
 A browser has two halves: a shell (window, tabs, menus) and an engine that turns web pages into pixels. The engine is the
 enormous half, and Windows already has one. Blinkr brings only the shell.
 
 ```mermaid
 flowchart LR
-  subgraph exe["Blinkr.exe, about 1 MB"]
+  subgraph exe["Blinkr.exe, about 3 MB"]
     ui["Window, tabs, menus<br>native Rust and Win32"] --> app["State and<br>one event queue"]
   end
   app <--> engine["Edge WebView2<br>already in Windows"]
@@ -133,12 +158,14 @@ flowchart LR
 
 ## Good to know
 
-- Blinkr is young, and version 0.6.0 has been tested on a Windows emulator, not yet on many real PCs. If something
+- Blinkr is young, and version 0.6.1 has been tested on a Windows emulator, not yet on many real PCs. If something
   breaks on yours, please open an issue.
 - It has no extensions, accounts, sync, automatic updates or languages other than English.
 - YouTube works against ad blockers and does not allow skipping its ads. The feature was tested on a copy of YouTube's page
-  structure, not on the live site, so an ad may get through or YouTube may show a warning. To turn it off, go to
-  Settings > Privacy.
+  structure, not on the live site, so an ad may get through, a video may start late, or YouTube may show a warning. In
+  Settings > Privacy you can update the lists or turn the feature off.
+- The filter lists come from GitHub after the first start and are checked every six hours. uBlock Origin's lists can change
+  how scripts on a site run, YouTube for example. That is how fixes arrive quickly, and it means trusting that project.
 - WebView2 has no official DNS setting, so Blinkr writes your choice into the engine's own file. A future WebView2 update
   could affect that, and the engine ignores the choice on company-managed PCs and with Windows parental controls.
 - Private windows and Blink tabs keep traces off your PC. They don't make you anonymous to websites or your network.
@@ -147,6 +174,10 @@ flowchart LR
 
 © 2026 Yova. You may use Blinkr free of charge, share unchanged copies, and read and build the source for your own use.
 Please ask first if you want to sell it, publish a changed version, or use its name or logo.
+
+Ad blocking uses [adblock-rust](https://github.com/brave/adblock-rust) by Brave, under the Mozilla Public License 2.0. The
+filter lists belong to the uBlock Origin and EasyList projects. Blinkr downloads them and does not include them. Blinkr is
+independent: Google, Brave, uBlock Origin and EasyList are not connected with it.
 
 Parts of Blinkr follow the source of [Madify](https://github.com/madriztra/Madify-Source) by madriztra, under the MIT
 licence. That and the other notices are in [`THIRD-PARTY.txt`](THIRD-PARTY.txt).

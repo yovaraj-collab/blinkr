@@ -1,6 +1,7 @@
 # Blinkr guide
 
-**A portable browser** for Windows 10 and 11 (64-bit). One exe of about 1 MB, nothing to install. Keep it in a folder
+**A portable browser that skips YouTube ads and lets you change your DNS from the toolbar**, for Windows 10 and 11
+(64-bit). One exe of about 3 MB, nothing to install. Keep it in a folder
 or on a USB stick and take it with you. The window, tabs and pages of its
 own are native Rust. Websites are drawn by the Microsoft Edge WebView2 runtime that Windows 11 already includes
 (most Windows 10 PCs have it too).
@@ -16,7 +17,8 @@ nothing is written to the registry, unless you use Make default (see below). To 
 - If the folder is read-only (for example Program Files), it uses `%LOCALAPPDATA%\Blinkr` instead.
 - Cookies and saved passwords are locked by the engine to one Windows account. On another PC your bookmarks,
   history and tabs come along, but you will need to sign in to sites again.
-- The exe is not code-signed, so SmartScreen may warn the first time. More info > Run anyway.
+- The exe is signed with the maker's own certificate, which Windows does not know, so SmartScreen may warn the first
+  time. More info > Run anyway.
 
 ## First start
 
@@ -38,9 +40,14 @@ again: Settings > About > Play again.
 - **Memory.** Idle tabs sleep. Above the memory limit other tabs sleep at once. Idle tabs can also be dropped from
   memory; they load again when you open them, but text typed into forms is lost.
   The meter beside the address box shows what Blinkr and the web engine use. Click it to put other tabs to sleep.
-- **YouTube ads.** Blinkr takes ads out of the data YouTube sends to its player. One that still starts is muted and
-  skipped. YouTube works against this and changes often, so it can stop working or make YouTube complain. Settings >
-  Privacy switches it off. The script is `src/youtube.js`.
+- **Ad blocking, the way Brave does it.** Blinkr uses Brave's open-source engine (`adblock`, MPL-2.0) with the public
+  filter lists of uBlock Origin and EasyList. It stops requests to ads and trackers, hides what they leave behind, and
+  takes the ads out of YouTube. The lists are downloaded from GitHub (`raw.githubusercontent.com`) after the tour, kept
+  in `Blinkr Data\Filters`, and checked every six hours while Blinkr is open, so most fixes need no new version. Until
+  they are there, a small built-in list is used. Settings > Privacy has a switch for ads and trackers, one for YouTube,
+  and Update now.
+- **YouTube** works against ad blockers and changes often. An ad can get through, a video can start late, or YouTube can
+  show a warning. If that happens, press Update now first, then try with "Skip ads on YouTube" off.
 - **Make default** (Settings > General) adds Blinkr to the browser list in Windows, for your account only, and opens
   the Windows page where you choose it. This is the one thing that writes to the registry. Remove takes it out again,
   so press Remove before you delete Blinkr, and Make default again if you move it.

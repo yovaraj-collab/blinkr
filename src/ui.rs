@@ -899,6 +899,20 @@ impl App {
         }
     }
 
+    fn filter_note(&self) -> String {
+        let f = &self.filters;
+        let ago = crate::store::now().saturating_sub(f.checked()) / 60;
+        match (f.busy(), f.checked()) {
+            (true, _) => "Checking for new rules".into(),
+            (_, 0) if f.failed => "Could not be downloaded. A small built-in list is used".into(),
+            (_, 0) => "Not downloaded yet. A small built-in list is used".into(),
+            _ if f.failed => "The last check failed. The lists you have are still used".into(),
+            _ if ago < 1 => "Up to date".into(),
+            _ if ago < 60 => format!("Checked {ago} min ago"),
+            _ => format!("Checked {} h ago", ago / 60),
+        }
+    }
+
     /// How much of the memory limit is in use, 0 to 1.
     fn mem_share(&self) -> f32 {
         let limit = if self.set.mem_limit == 0 { 800 } else { self.set.mem_limit };
@@ -1231,6 +1245,7 @@ impl App {
                 vec![
                     (6, "Block ads and trackers", if n == 1 { "1 request blocked since start".into() } else { format!("{n} requests blocked since start") }, Control::Switch(set.block)),
                     (46, "Skip ads on YouTube", "Pages that are open change when you reload them".into(), Control::Switch(set.youtube)),
+                    (47, "Ad filter lists", self.filter_note(), if self.private || self.filters.busy() { Control::Info } else { Control::Button("Update now") }),
                     (29, "Blink tabs close after", "Private tabs that close themselves".into(), pick_of(BLINKS, set.blink_min, 1)),
                     (35, "Open a Blink tab", "No history. Cookies go when the last one closes. Ctrl+Shift+B".into(), Control::Button("Open")),
                     (7, "Offer to save passwords", "Kept by the web engine for this Windows account only".into(), Control::Switch(set.passwords)),
@@ -1542,6 +1557,7 @@ impl App {
             6 => {
                 self.set.block = !self.set.block;
                 web::BLOCKING.set(self.set.block);
+                self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.rules());
             }
             7 => self.set.passwords = !self.set.passwords,
             8 => return self.acts.push(Act::AskHistory),
@@ -1568,6 +1584,7 @@ impl App {
                 return;
             }
             35 => return self.open_blink(),
+            47 => return self.filters.refresh(true),
             36 => return self.acts.push(Act::Import),
             45 => {
                 self.set.tabs_side = v == 1;
@@ -1577,7 +1594,7 @@ impl App {
             46 => {
                 self.set.youtube = !self.set.youtube;
                 web::YOUTUBE.set(self.set.youtube);
-                self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.youtube(self.set.youtube));
+                self.tabs.iter().filter_map(|t| t.view.as_ref()).for_each(|v| v.rules());
             }
             44 => self.set.wall = n.min(scene::WALLS.len() - 1),
             32 => return self.acts.push(Act::Launch(self.dir.display().to_string())),

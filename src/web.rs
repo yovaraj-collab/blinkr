@@ -1,8 +1,10 @@
 //! The web engine: the WebView2 runtime that is already on the PC, driven over COM.
 //! Engine callbacks never touch app state. They only `post` an event for the main loop.
+use crate::ads::{self, Verdict};
 use crate::app::{key_to_cmd, post, Ev};
-use crate::store::{is_blocked, BLOCKED};
+use crate::store::{host_of, is_blocked};
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -12,6 +14,7 @@ use windows::Win32::Foundation::{CloseHandle, E_POINTER, HWND, RECT};
 use windows::Win32::System::Com::{IStream, STREAM_SEEK_SET};
 use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
 
 pub type Env = ICoreWebView2Environment;
@@ -166,8 +169,8 @@ pub struct View {
     pub shown: bool,
     /// A page has started to draw, so the colour behind it is white again, as pages expect.
     used: Rc<Cell<bool>>,
-    /// The engine's name for the YouTube script, while that is on.
-    youtube: Rc<RefCell<String>>,
+    /// Page scripts for filter rules: the site each one is for, and the engine's name for it. YouTube's is under "".
+    scripts: Scripts,
 }
 
 fn paper(c: &ICoreWebView2Controller2, rgb: u32) {
@@ -195,13 +198,87 @@ fn stream_bytes(s: &IStream) -> Vec<u8> {
     }
 }
 
+type Scripts = Rc<RefCell<HashMap<String, String>>>;
+
+/// Have the engine run a script at the start of every page and frame, before the page's own.
+fn add_script(web: &ICoreWebView2, scripts: &Scripts, site: &str, js: &str) {
+    if js.is_empty() {
+        return;
+    }
+    let (slot, key, view) = (scripts.clone(), site.to_string(), web.clone());
+    slot.borrow_mut().insert(key.clone(), String::new());
+    let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, name| {
+        match slot.borrow_mut().get_mut(&key) {
+            Some(n) if n.is_empty() => *n = name,
+            // The rules changed in the meantime.
+            _ => { let _ = unsafe { view.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(name)) }; }
+        }
+        Ok(())
+    }));
+    if unsafe { web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &done) }.is_err() {
+        scripts.borrow_mut().remove(site);
+    }
+}
+
+fn drop_scripts(web: &ICoreWebView2, scripts: &Scripts) {
+    for name in scripts.take().into_values().filter(|n| !n.is_empty()) {
+        let _ = unsafe { web.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(name)) };
+    }
+}
+
+/// A page or frame is about to open: have the script for its site ready. False when it already was, or is not needed.
+fn site_rules(web: &ICoreWebView2, scripts: &Scripts, url: &str) -> bool {
+    let host = host_of(url).to_ascii_lowercase();
+    if !BLOCKING.get() || !url.starts_with("http") || ads::is_youtube(&host) || scripts.borrow().contains_key(&host) {
+        return false;
+    }
+    if scripts.borrow().len() > 40 {
+        drop_scripts(web, scripts);
+        youtube_rules(web, scripts);
+    }
+    add_script(web, scripts, &host, &ads::site_script(&host));
+    true
+}
+
+fn youtube_rules(web: &ICoreWebView2, scripts: &Scripts) {
+    if YOUTUBE.get() {
+        add_script(web, scripts, "", &ads::youtube_script());
+    }
+}
+
+/// Whether to let a request through. `page` is the page or frame that asks. YouTube has a switch of its own.
+fn judge(url: &str, page: &str, kind: &str, method: &str) -> Verdict {
+    let on = if ads::is_youtube(host_of(page)) { YOUTUBE.get() } else { BLOCKING.get() };
+    match on {
+        true if ads::loaded() => ads::judge(url, page, kind, method),
+        true if is_blocked(url) => Verdict::Block,
+        _ => Verdict::Pass,
+    }
+}
+
+/// The filter lists' word for what is asked for.
+fn kind_of(c: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
+    match c {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE => "xhr",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT => "csp_report",
+        _ => "other",
+    }
+}
+
 impl View {
     pub fn new(ctl: ICoreWebView2Controller, env: &Env, id: u64, look: Look) -> Res<Self> {
         let web = unsafe { ctl.CoreWebView2()? };
-        let v = Self { ctl, web, asleep: false, shown: true, used: Default::default(), youtube: Default::default() };
+        let v = Self { ctl, web, asleep: false, shown: true, used: Default::default(), scripts: Default::default() };
         v.look(look);
         v.hook(env, id)?;
-        v.youtube(YOUTUBE.get());
+        v.rules();
         Ok(v)
     }
 
@@ -221,12 +298,50 @@ impl View {
                 }
                 Ok(())
             })), t)?;
-            web.add_NavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |_, _| {
+            let (scripts, late) = (self.scripts.clone(), Rc::new(Cell::new(false)));
+            let hurry = late.clone();
+            web.add_NavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |w, a| {
+                if let (Some(w), Some(a)) = (w, a) {
+                    // The engine only uses a new script from the next page on. This page gets it as it arrives.
+                    let url = read(|p| a.Uri(p));
+                    late.set(site_rules(&w, &scripts, &url));
+                }
                 post(Ev::Loading(id));
                 Ok(())
             })), t)?;
+            let scripts = self.scripts.clone();
+            // The engine stops a frame a little late, so its request is refused as well.
+            let stopped: Rc<RefCell<HashSet<String>>> = Default::default();
+            let stop = stopped.clone();
+            web.add_FrameNavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |w, a| {
+                let (Some(w), Some(a)) = (w, a) else { return Ok(()) };
+                let url = read(|p| a.Uri(p));
+                if url.starts_with("http") && !matches!(judge(&url, &read(|p| w.Source(p)), "subdocument", "GET"), Verdict::Pass) {
+                    stop.borrow_mut().insert(url);
+                    return a.SetCancel(true);
+                }
+                site_rules(&w, &scripts, &url);
+                Ok(())
+            })), t)?;
+            web.add_WebMessageReceived(&WebMessageReceivedEventHandler::create(Box::new(move |w, a| {
+                let (Some(w), Some(a)) = (w, a) else { return Ok(()) };
+                // Any page can send messages, so expect nothing of them.
+                let said = read(|p| a.TryGetWebMessageAsString(p));
+                let page = read(|p| a.Source(p));
+                if let Some(names) = said.strip_prefix("names\n").filter(|n| n.len() < 1 << 18 && BLOCKING.get() && !ads::is_youtube(host_of(&page))) {
+                    let hide = ads::hide_more(&page, names);
+                    if !hide.is_empty() {
+                        w.PostWebMessageAsString(&HSTRING::from(format!("hide\n{}", hide.join("\n"))))?;
+                    }
+                }
+                Ok(())
+            })), t)?;
             let (used, c2) = (self.used.clone(), ctl.cast::<ICoreWebView2Controller2>().ok());
-            web.add_ContentLoading(&ContentLoadingEventHandler::create(Box::new(move |_, _| {
+            web.add_ContentLoading(&ContentLoadingEventHandler::create(Box::new(move |w, _| {
+                if let (true, Some(w)) = (hurry.take(), w) {
+                    let js = ads::site_script(&host_of(&read(|p| w.Source(p))).to_ascii_lowercase());
+                    let _ = w.ExecuteScript(&HSTRING::from(js), None);
+                }
                 if let (false, Some(c)) = (used.replace(true), &c2) {
                     paper(c, 0xffffff);
                 }
@@ -308,22 +423,38 @@ impl View {
                     })))
                 })), t)?;
             }
-            // The engine matches these patterns itself, so only requests to listed hosts reach us.
-            for d in BLOCKED {
-                for p in [format!("*://{d}/*"), format!("*://*.{d}/*")] {
-                    web.AddWebResourceRequestedFilter(&HSTRING::from(p), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
-                }
-            }
+            web.AddWebResourceRequestedFilter(windows::core::w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
             let env = env.clone();
-            web.add_WebResourceRequested(&WebResourceRequestedEventHandler::create(Box::new(move |_, a| {
-                let Some(a) = a else { return Ok(()) };
+            web.add_WebResourceRequested(&WebResourceRequestedEventHandler::create(Box::new(move |w, a| {
+                let (Some(w), Some(a)) = (w, a) else { return Ok(()) };
                 let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
                 a.ResourceContext(&mut ctx)?;
-                let req = a.Request()?;
-                if BLOCKING.get() && ctx != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT && is_blocked(&read(|p| req.Uri(p))) {
-                    a.SetResponse(&env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?)?;
-                    BLOCK_COUNT.set(BLOCK_COUNT.get() + 1);
+                if !BLOCKING.get() && !YOUTUBE.get() {
+                    return Ok(());
                 }
+                let req = a.Request()?;
+                let url = read(|p| req.Uri(p));
+                if !url.starts_with("http") {
+                    return Ok(());
+                }
+                if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
+                    if stopped.borrow_mut().remove(&url) {
+                        a.SetResponse(&env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?)?;
+                        BLOCK_COUNT.set(BLOCK_COUNT.get() + 1);
+                        return Ok(());
+                    }
+                    return Ok(());
+                }
+                let from = req.Headers().map(|h| read(|p| h.GetHeader(windows::core::w!("Referer"), p))).unwrap_or_default();
+                let page = if from.is_empty() { read(|p| w.Source(p)) } else { from };
+                let (code, why, head, body) = match judge(&url, &page, kind_of(ctx), &read(|p| req.Method(p))) {
+                    Verdict::Pass => return Ok(()),
+                    Verdict::Block => (403, "Blocked", String::new(), vec![]),
+                    Verdict::Instead(kind, body) => (200, "OK", format!("Content-Type: {kind}\r\nAccess-Control-Allow-Origin: *"), body),
+                };
+                let body = (!body.is_empty()).then(|| SHCreateMemStream(Some(&body))).flatten();
+                a.SetResponse(&env.CreateWebResourceResponse(body.as_ref(), code, &HSTRING::from(why), &HSTRING::from(head))?)?;
+                BLOCK_COUNT.set(BLOCK_COUNT.get() + 1);
                 Ok(())
             })), t)?;
             ctl.add_AcceleratorKeyPressed(&AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a| {
@@ -356,28 +487,17 @@ impl View {
             }
         }
     }
-    /// Skip ads on YouTube, or stop doing so. Pages that are open change when they load again.
-    pub fn youtube(&self, on: bool) {
-        let old = std::mem::take(&mut *self.youtube.borrow_mut());
-        unsafe {
-            if !old.is_empty() {
-                let _ = self.web.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
-            }
-            if on {
-                let slot = self.youtube.clone();
-                let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, name| {
-                    *slot.borrow_mut() = name;
-                    Ok(())
-                }));
-                let _ = self.web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(include_str!("youtube.js")), &done);
-            }
-        }
+    /// Use the filter rules and switches as they are now. Pages that are open change when they load again.
+    pub fn rules(&self) {
+        drop_scripts(&self.web, &self.scripts);
+        youtube_rules(&self.web, &self.scripts);
     }
     /// Give this view to the page that asked for a new window.
     pub fn adopt(&self, p: &Popup) {
         let _ = unsafe { p.0.SetNewWindow(&self.web) };
     }
     pub fn go(&self, url: &str) -> bool {
+        site_rules(&self.web, &self.scripts, url);
         unsafe { self.web.Navigate(&HSTRING::from(url)).is_ok() }
     }
     pub fn back(&self) {
