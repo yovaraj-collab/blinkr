@@ -4,7 +4,7 @@
 
 - First Linux version, for 64-bit PCs with Ubuntu 22.04, Debian 12, Mint 21 or newer, and similar systems
 - Portable: a 2.2 MB download, one program in one folder, no installer
-- Skips [Y]Tube ads, and blocks ads and trackers with lists that update by themselves
+- Skips ads on some popular sites, and blocks trackers, with lists that update by themselves
 - 16 DNS options on the toolbar
 - Multithreaded downloads: three connections for a large file when the site allows it, with pause and resume
 - Blink tabs, private windows, reader mode, memory meter, tabs on top or at the side, and all the wallpapers
@@ -13,7 +13,7 @@
 ## Blinkr 0.6.3 for Android
 
 - First Android version, for Android 10 and newer (2.7 MB)
-- Skips [Y]Tube ads, and videos start right away without the 14 second wait
+- Skips ads on some popular sites, and videos start right away without the 14 second wait
 - Blocks ads and trackers with Brave's open-source engine and lists that update by themselves
 - 16 DNS options behind the shield beside the address box
 - Multithreaded downloads: up to three connections for a large file when the site allows it
@@ -23,7 +23,7 @@
 
 ## Blinkr 0.6.2 for Windows
 
-- Hides [Y]Tube's "Experiencing interruptions?" note
+- Hides the "Experiencing interruptions?" note that could appear when a video starts
 - Shows a small card when a download completes, with Open and Show in folder
 - Multithreaded downloads, on by default: up to three connections for a large file when the site allows it
 - New Chola empire wallpaper, in place of Sanskrit
@@ -32,12 +32,12 @@
 
 - Blocks ads and trackers with Brave's open-source engine, using the uBlock Origin and EasyList filter lists
 - Filter lists update by themselves
-- [Y]Tube ad skipping now uses the same engine and stays on by default
-- Fixes [Y]Tube videos starting 13 to 14 seconds late
+- Ad skipping on some popular sites now uses the same engine and stays on by default
+- Fixes videos starting 13 to 14 seconds late on some sites
 
 ## Blinkr 0.6.0 for Windows
 
-- Skips ads on [Y]Tube
+- Skips ads on some popular sites
 - Tabs across the top, with the sidebar still available in Settings
 - Google.com as the first Home page
 - Memory meter beside the address box
