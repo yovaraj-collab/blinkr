@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Blinkr. Small enough for a floppy disk. Smart enough to skip [Y]Tube ads." width="100%">
+  <img src="docs/banner.svg" alt="Blinkr. Small enough for a floppy disk. Smart enough to skip ads." width="100%">
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3-linux-x86_64.tar.gz">Linux</a></b> ·
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk">Android</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
-  <a href="#ytube-without-the-ads">[Y]Tube ads</a> ·
+  <a href="#fewer-ads">Fewer ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
   <a href="#one-file-three-lanes">Fast downloads</a> ·
   <a href="#on-linux-too">On Linux</a> ·
@@ -16,13 +16,13 @@
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
-**Small enough for a floppy disk. Smart enough to skip [Y]Tube ads.** Blinkr is a tiny web browser for Windows and Linux, where it is
+**Small enough for a floppy disk. Smart enough to skip ads.** Blinkr is a tiny web browser for Windows and Linux, where it is
 portable, and for Android 10 and newer.
 
 - **Floppy-disk small.** The whole Windows download is 1.4 MB. A floppy disk held 1.44. Linux takes 2.2 MB and
   Android 2.7 MB.
 - **Pocket portable.** One program, no installer, on Windows and Linux. It lives in any folder or on a USB stick.
-- **Skips [Y]Tube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
+- **Skips ads on some popular sites.** On from the first start, using Brave's open-source engine and lists that update by themselves.
 - **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of your PC or phone.
 - **Multithreaded downloads.** Up to three connections pull one large file, when the site allows it.
 
@@ -55,8 +55,7 @@ Blinkr keeps its data in `%LOCALAPPDATA%\Blinkr` or `~/.local/share/blinkr` inst
 [Blinkr for Linux](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3-linux-x86_64.tar.gz) is a 2.2 MB download for 64-bit PCs with
 Ubuntu 22.04, Debian 12, Mint 21 or newer, and other systems of that age. It works like the Windows version:
 
-- **[Y]Tube without the ads**, with the same engine and lists. It also asks for the video without ads from the start
-  ([`start.js`](linux/src/start.js)).
+- **Skips ads on some sites**, with the same engine and lists.
 - **The same 16 DNS options** on the toolbar.
 - **Three connections per file** for big downloads, with pause and resume.
 - **Blink tabs, private windows, memory meter, reader mode, bookmark import** and the same calculated wallpapers.
@@ -74,8 +73,7 @@ in it, and it has no picture-in-picture or password saving. The complete source 
 
 [Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk) is a 2.7 MB app for Android 10 and newer.
 
-- **[Y]Tube without the ads, and without the wait.** [Y]Tube holds a video back for the length of the ads it planned, even when
-  they are blocked. Blinkr asks for the video without ads from the start ([`start.js`](android/core/src/start.js)).
+- **Skips ads on some sites**, so you get to the page or the video sooner.
 - **The same 16 DNS options** for Blinkr only, all encrypted except System.
 - **Three connections per file** for big downloads, with a notification when they are ready.
 - **Private and Blink tabs** that stay out of screenshots.
@@ -84,19 +82,17 @@ in it, and it has no picture-in-picture or password saving. The complete source 
 The memory meter, sidebar tabs and bookmark import are only in the Windows and Linux versions. The complete source is in
 [`android/`](android).
 
-## [Y]tube without the ads
+## Fewer ads
 
-Blinkr takes the ads out before the video starts, so you press play and watch. There is nothing to add or set up.
+On some popular sites Blinkr takes the ads out before you see them, including ads that come before a video. There is nothing to add
+or set up.
 
 It works the way Brave does. The engine is [Brave's own open-source one](https://github.com/brave/adblock-rust), and the
-rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when [Y]Tube changes
-something, the fix can reach you without a new version of Blinkr. The same lists block ads and trackers on other sites.
-[Y]Tube's "Experiencing interruptions?" note, its answer to a blocked ad, is hidden too.
+rules are the public lists of uBlock Origin and EasyList. The lists update by themselves, so when a site changes
+something, the fix can reach you without a new version of Blinkr. The same lists stop many trackers.
 
-Both parts have a switch in Settings > Privacy. [Y]tube works against ad blockers, so an ad may still get through at times
+You can turn it off in Settings > Privacy. Some sites work against ad blockers, so an ad may still get through at times
 (see [Good to know](#good-to-know)).
-
-![Privacy settings with switches for blocking ads and trackers and for skipping ads on [Y]tube](docs/privacy.jpg)
 
 ## Change your DNS from the toolbar
 
@@ -160,6 +156,8 @@ stone are the opening of his own inscriptions there:
 Stargaze is the one at the top of this page. Twelve theme colours go with them, in dark or light.
 
 ## What else is in the Windows and Linux versions
+
+![The Tabs and memory page in Settings, with the memory in use, a memory limit and the time until idle tabs sleep](docs/memory.jpg)
 
 - **A memory meter** beside the address box. Click it to put other tabs to sleep
 - **Sleeping tabs** and a memory limit you set
@@ -275,10 +273,11 @@ Kotlin, and leaves the pages to Android System WebView. Its DNS choice runs thro
   the newest. If something breaks on yours, please open an
   issue.
 - It has no extensions, accounts, sync, automatic updates or languages other than English. That is the same on all three systems.
-- [Y]Tube works against ad blockers and does not allow skipping its ads. It changes often, so an ad may get through, a video may
-  start late, or [Y]tube may show a warning. In Settings > Privacy you can update the lists or turn the feature off.
+- Ad skipping works on some sites and not on others. Some sites work against ad blockers or do not allow skipping their ads, and
+  they change often. An ad may get through, a video may start late, or you may see a warning. In Settings > Privacy you can update the
+  lists or turn the feature off.
 - The filter lists come from GitHub after the first start and are checked every six hours. uBlock Origin's lists can change
-  how scripts on a site run, [Y]Tube for example. That is how fixes arrive quickly, and it means trusting that project.
+  how scripts on a site run. That is how fixes arrive quickly, and it means trusting that project.
 - WebView2 has no official DNS setting, so Blinkr writes your choice into the engine's own file. A future WebView2 update
   could affect that, and the engine ignores the choice on company-managed PCs and with Windows parental controls.
 - Private windows and tabs and Blink tabs keep traces off your device. They don't make you anonymous to websites or your network.
