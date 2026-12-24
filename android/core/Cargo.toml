@@ -1,0 +1,23 @@
+[package]
+name = "blinkr-core"
+version = "0.6.3"
+edition = "2021"
+description = "The parts Blinkr for Android shares with Blinkr for Windows: ad filters, wallpapers, addresses"
+
+[lib]
+name = "blinkr"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Without "embedded-domain-resolver" it could not tell third parties apart.
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+base64 = "0.23"
+jni = "0.21"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

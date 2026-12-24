@@ -3,25 +3,28 @@
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip">Download</a></b> ·
+  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip">Windows</a></b> ·
+  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk">Android</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
-  <a href="#youtube-without-the-ads">[Y]Tube ads</a> ·
+  <a href="#[Y]tube-without-the-ads">[Y]Tube ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
   <a href="#one-file-three-lanes">Fast downloads</a> ·
-  <a href="#a-tab-that-closes-itself">Blink tabs</a> ·
+  <a href="#on-your-phone-too">On your phone</a> ·
   <a href="#how-it-fits-in-3-mb">How it works</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
 
-**Small enough for a floppy disk. Smart enough to skip [Y]Tube ads.** Blinkr is a portable web browser for Windows.
+**Small enough for a floppy disk. Smart enough to skip [Y]Tube ads.** Blinkr is a tiny web browser for Windows, where it is portable,
+and for Android 10 and newer.
 
-- **Floppy-disk small.** The whole download is 1.4 MB. A floppy disk held 1.44.
+- **Floppy-disk small.** The whole Windows download is 1.4 MB. A floppy disk held 1.44. The Android app is 2.7 MB.
 - **Pocket portable.** One exe, nothing to install. It lives in any folder or on a USB stick.
 - **Skips [Y]Tube ads.** On from the first start, using Brave's open-source engine and lists that update by themselves.
-- **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of Windows.
+- **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of your PC or phone.
 - **Multithreaded downloads.** Up to three connections pull one large file, when the site allows it.
 
-It is written in Rust and shows websites with Microsoft Edge WebView2, the Chromium engine that Windows 11 already has.
+It is written in Rust, with Kotlin for the Android screens. Websites are shown by the Chromium engine that is already on your
+device: Microsoft Edge WebView2 on Windows, Android System WebView on Android.
 
 ![Blinkr's home page with the Stargaze wallpaper: tabs across the top, a clock, a search box and bookmarks](docs/home.jpg)
 
@@ -40,7 +43,26 @@ Any folder or USB stick
 On another PC you will need to sign in to websites again, because the engine locks cookies to one Windows account. If the
 folder can't be written to, Blinkr keeps its data in `%LOCALAPPDATA%\Blinkr` instead.
 
-## YouTube without the ads
+## On your phone too
+
+| | | |
+| :---: | :---: | :---: |
+| ![The list of DNS services on Android, with AdGuard selected](docs/android-dns.jpg) | ![The home page on Android with the Chola empire wallpaper](docs/android-chola.jpg) | ![The home page on Android with the Dusk wallpaper](docs/android-dusk.jpg) |
+| **DNS behind the shield** | **Chola empire** | **Dusk** |
+
+[Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk) is a 2.7 MB app for Android 10 and newer.
+
+- **[Y]Tube without the ads, and without the wait.** [Y]Tube holds a video back for the length of the ads it planned, even when
+  they are blocked. Blinkr asks for the video without ads from the start ([`start.js`](android/core/src/start.js)).
+- **The same 16 DNS options** for Blinkr only, all encrypted except System.
+- **Three connections per file** for big downloads, with a notification when they are ready.
+- **Private and Blink tabs** that stay out of screenshots.
+- **Reader mode, find in page, desktop site, bookmarks, history** and the same calculated wallpapers.
+
+The memory meter, sidebar tabs, bookmark import and saved passwords are only in the Windows version. The complete source is in
+[`android/`](android).
+
+## [Y]tube without the ads
 
 Blinkr takes the ads out before the video starts, so you press play and watch. There is nothing to add or set up.
 
@@ -49,10 +71,10 @@ rules are the public lists of uBlock Origin and EasyList. The lists update by th
 something, the fix can reach you without a new version of Blinkr. The same lists block ads and trackers on other sites.
 [Y]Tube's "Experiencing interruptions?" note, its answer to a blocked ad, is hidden too.
 
-Both parts have a switch in Settings > Privacy. YouTube works against ad blockers, so an ad may still get through at times
+Both parts have a switch in Settings > Privacy. [Y]tube works against ad blockers, so an ad may still get through at times
 (see [Good to know](#good-to-know)).
 
-![Privacy settings with switches for blocking ads and trackers and for skipping ads on YouTube](docs/privacy.jpg)
+![Privacy settings with switches for blocking ads and trackers and for skipping ads on [Y]tube](docs/privacy.jpg)
 
 ## Change your DNS from the toolbar
 
@@ -76,7 +98,7 @@ Every option but System is encrypted (DNS-over-HTTPS), and the choice affects on
 ## One file, three lanes
 
 Many sites limit the speed of each connection. Blinkr opens up to three for one large file, collects a part through each, and
-puts them together on your PC. This is on from the start and works when the site allows it.
+puts them together on your device. This is on from the start and works when the site allows it.
 
 | 24 MB file, server limited to 3 MB/s per connection | Time |
 | --- | --- |
@@ -85,12 +107,11 @@ puts them together on your PC. This is on from the start and works when the site
 
 That was a lab test of the technique in the Chromium engine. A site that already fills your line will not get faster.
 
-When a file is ready, a small card tells you, with buttons to open it or show its folder.
+When a file is ready, a small card tells you, with a button to open it.
 
 ## A tab that closes itself
 
-Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> and you get a **Blink tab**. There is also a button beside your
-tabs and one on the main page. A Blink tab keeps no history and counts down on the tab itself. After 10 minutes it is gone, and its cookies go with the last one. You can set it to 5, 10, 30 or 60 minutes.
+Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on Windows, or the button on the main page, and you get a **Blink tab**. A Blink tab keeps no history and counts down on the tab itself. After 10 minutes it is gone, and its cookies go with the last one. You can set it to 5, 10, 30 or 60 minutes.
 
 Use it for the gift you are looking up, the one-time login, or the search you don't want suggested back to you.
 
@@ -116,7 +137,7 @@ stone are the opening of his own inscriptions there:
 
 Stargaze is the one at the top of this page. Twelve theme colours go with them, in dark or light.
 
-## What else is in there
+## What else is in the Windows version
 
 - **A memory meter** beside the address box. Click it to put other tabs to sleep
 - **Sleeping tabs** and a memory limit you set
@@ -147,6 +168,8 @@ Stargaze is the one at the top of this page. Twelve theme colours go with them, 
 
 ## Get started
 
+### On Windows
+
 1. Download [blinkr-0.6.2.zip](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2.zip) and unzip it into a folder you can write to.
 2. Open `Blinkr.exe`. A four-page tour asks for a look, a DNS service, a Home page and your name.
 
@@ -160,6 +183,21 @@ b2196a16d7a737746d8f532e3d6e5d41e7b627f6f2779b7f3535c538b696304a
 ```
 
 If you made Blinkr your default browser, press Remove in Settings > General before you delete it.
+
+### On Android
+
+1. On your phone, download [blinkr-0.6.3.apk](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk) and open the file.
+2. Android asks you to allow installs from your browser the first time. Allow it, then press **Install**.
+
+You need Android 10 or newer, on a phone or tablet with an ARM processor, which nearly all have. The app is not in the Play
+Store, so Play Protect may offer to check it. Keep **Android System WebView** up to date in the Play Store, because skipping
+ads and private tabs need a recent version.
+
+To update, install the new file over the old app. Your bookmarks, tabs and settings stay. The SHA-256 of this version is:
+
+```text
+588b0edb74e49d91813d0e8ae5be3057c7221ba1acb69750daad3aa32682b10e
+```
 
 ## How it fits in 3 MB
 
@@ -180,20 +218,23 @@ flowchart LR
 - **The engine starts late.** On Blinkr's own pages, before any site is open, no WebView2 process is running.
 - **Reopened tabs cost almost nothing.** Each is only a title and an address until you click it.
 
+The Android app works the same way. It shares the Rust code for ad rules, addresses and wallpapers, draws its own screens in
+Kotlin, and leaves the pages to Android System WebView. Its DNS choice runs through a small proxy inside the app. See
+[`android/README.md`](android/README.md) for the parts and how to build it.
+
 
 ## Good to know
 
-- Blinkr is young, and version 0.6.2 has been tested on a Windows emulator, not yet on many real PCs. If something
-  breaks on yours, please open an issue.
-- It has no extensions, accounts, sync, automatic updates or languages other than English.
-- [Y]Tube works against ad blockers and does not allow skipping its ads. The feature was tested on a copy of [Y]Tube's page
-  structure, not on the live site, so an ad may get through, a video may start late, or YouTube may show a warning. In
-  Settings > Privacy you can update the lists or turn the feature off.
+- Blinkr is young, and has not been tried on many different PCs and phones yet. If something breaks on yours, please open an
+  issue.
+- It has no extensions, accounts, sync, automatic updates or languages other than English. That is the same on both systems.
+- [Y]Tube works against ad blockers and does not allow skipping its ads. It changes often, so an ad may get through, a video may
+  start late, or [Y]tube may show a warning. In Settings > Privacy you can update the lists or turn the feature off.
 - The filter lists come from GitHub after the first start and are checked every six hours. uBlock Origin's lists can change
   how scripts on a site run, [Y]Tube for example. That is how fixes arrive quickly, and it means trusting that project.
 - WebView2 has no official DNS setting, so Blinkr writes your choice into the engine's own file. A future WebView2 update
   could affect that, and the engine ignores the choice on company-managed PCs and with Windows parental controls.
-- Private windows and Blink tabs keep traces off your PC. They don't make you anonymous to websites or your network.
+- Private windows and tabs and Blink tabs keep traces off your device. They don't make you anonymous to websites or your network.
 
 ## Licence
 

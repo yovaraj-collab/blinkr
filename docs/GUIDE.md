@@ -1,5 +1,7 @@
 # Blinkr guide
 
+This guide is about Blinkr for Windows. For the phone version, see [Blinkr for Android](#blinkr-for-android) at the end.
+
 **Small enough for a floppy disk, smart enough to skip YouTube ads.** A portable browser with DNS on the toolbar and
 multithreaded downloads, for Windows 10 and 11
 (64-bit). One exe of about 3 MB, nothing to install. Keep it in a folder
@@ -122,3 +124,21 @@ The Visual C++ build links it in directly.
 ## Not included
 
 Extensions, accounts, sync, automatic updates, other languages.
+
+## Blinkr for Android
+
+A 2.7 MB app for phones and tablets with Android 10 or newer. Its source is in `android/`, with a README about how it is made
+and built.
+
+- **Install:** open the APK on the phone and allow installs from your browser when Android asks. Install a newer APK over the
+  old one to update. Bookmarks, tabs and settings stay.
+- **Web engine:** Android System WebView, which every phone has. Keep it up to date in the Play Store. Skipping YouTube ads,
+  private tabs and the DNS choice need a recent version, and Blinkr says so once if yours is too old.
+- **DNS:** the shield beside the address box. The choices are the same as on Windows, and System follows Android.
+- **Tabs:** the number at the bottom right opens all tabs. New tab, Blink tab and Private are at the bottom of that page.
+- **Menu:** bookmark, share, find, reader mode, history, downloads, desktop site, home page and settings.
+- **YouTube:** ads are skipped on the phone site, and a video starts without the wait that YouTube sets for a blocked ad. If
+  that wait comes back, press Update now in Settings > Privacy, and look for a new version of Blinkr.
+- **Data** is kept in the app's private storage and is not part of the Google backup. Uninstalling the app deletes it. Files you
+  downloaded stay in the Downloads folder.
+- **Not in the Android version:** the memory meter, sidebar tabs, bookmark import and saved passwords.

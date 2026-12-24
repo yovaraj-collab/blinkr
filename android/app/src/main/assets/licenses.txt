@@ -1,0 +1,26 @@
+Blinkr for Android, (c) 2026 Yova.
+
+It includes these open-source parts:
+
+adblock-rust, by Brave Software
+Mozilla Public License 2.0
+Source: https://github.com/brave/adblock-rust
+
+OkHttp and Okio, by Square
+Apache License 2.0
+Source: https://github.com/square/okhttp
+
+AndroidX WebKit, by the Android Open Source Project
+Apache License 2.0
+
+Kotlin standard library, by JetBrains
+Apache License 2.0
+
+Letters of the Chola empire wallpaper: outlines from Tiro Tamil, by Tiro Typeworks
+SIL Open Font License 1.1
+
+Small Rust libraries used by the parts above, under the MIT or Apache 2.0 licence.
+
+The filter lists are not part of the app. Blinkr downloads them from uBlock Origin and EasyList, which publish them under the GNU GPL 3 and Creative Commons BY-SA 3.0.
+
+Licence texts: https://www.mozilla.org/MPL/2.0/, https://www.apache.org/licenses/LICENSE-2.0, https://openfontlicense.org
