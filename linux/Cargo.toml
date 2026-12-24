@@ -1,0 +1,33 @@
+[package]
+name = "blinkr"
+version = "0.6.3"
+edition = "2021"
+description = "A small portable web browser for Linux on the WebKitGTK engine"
+
+[dependencies]
+# Without "embedded-domain-resolver" it could not tell third parties apart. "content-blocking" turns rules into the web engine's own kind.
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "single-thread", "content-blocking"] }
+base64 = "0.23"
+cairo-rs = { version = "0.18", features = ["png"] }
+gtk = { version = "0.18", features = ["v3_24"] }
+libc = "0.2"
+pangocairo = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "gzip"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Quick builds while working on it: cargo build --profile fast
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+opt-level = 1

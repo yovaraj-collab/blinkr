@@ -1,6 +1,7 @@
 # Blinkr guide
 
-This guide is about Blinkr for Windows. For the phone version, see [Blinkr for Android](#blinkr-for-android) at the end.
+This guide is about Blinkr for Windows. What is different elsewhere is at the end, in [Blinkr for Linux](#blinkr-for-linux) and
+[Blinkr for Android](#blinkr-for-android).
 
 **Small enough for a floppy disk, smart enough to skip YouTube ads.** A portable browser with DNS on the toolbar and
 multithreaded downloads, for Windows 10 and 11
@@ -124,6 +125,35 @@ The Visual C++ build links it in directly.
 ## Not included
 
 Extensions, accounts, sync, automatic updates, other languages.
+
+## Blinkr for Linux
+
+A 2.2 MB download for 64-bit PCs with Ubuntu 22.04, Debian 12, Mint 21 or newer, and other systems of that age. Tabs, tour, DNS, ad
+blocking, Blink tabs, wallpapers and keys are as described above, except for the points here. Its source is in `linux/`, with a
+`HOW-IT-WORKS.md` about the parts and the build.
+
+- **Start:** unpack the tar.gz into any folder and double-click `blinkr`, or type `./blinkr` in a terminal there. To update, replace
+  that file and keep `Blinkr Data`.
+- **Web engine:** WebKitGTK, which Linux systems provide. Ubuntu usually lacks parts for common video formats too. One command
+  brings what is missing, and Blinkr shows it when it is needed:
+
+| Linux | Command |
+| --- | --- |
+| Ubuntu, Debian, Mint | `sudo apt install libwebkit2gtk-4.1-0 gstreamer1.0-plugins-bad gstreamer1.0-libav` |
+| Fedora | `sudo dnf install webkit2gtk4.1 gstreamer1-plugins-bad-free gstreamer1-plugin-openh264` |
+| Arch, Manjaro | `sudo pacman -S webkit2gtk-4.1 gst-plugins-good gst-plugins-bad gst-libav` |
+| openSUSE | `sudo zypper install libwebkit2gtk-4_1-0 gstreamer-plugins-bad gstreamer-plugins-libav` |
+
+- **Data** is in `Blinkr Data` beside the program, or in `~/.local/share/blinkr` if that place is read-only. Cookies are not encrypted
+  there, so take care of the folder.
+- **DNS** runs through a small proxy inside Blinkr. If the computer itself is set to use a network proxy, the choice has no effect,
+  and Blinkr says so.
+- **Downloads** of 4 MB or more use three connections when the site allows it.
+- **Sleeping tabs** give their memory back and load again when you open them. A tab in which you typed something stays awake.
+- **Default browser** (Settings > General) adds Blinkr's icon to your apps and can make it the browser that opens links. Press
+  Remove there before you delete Blinkr.
+- **Not in the Linux version:** picture-in-picture, saved passwords, and sites with copy protection such as Netflix. Video calls do
+  not work on most systems. It also uses more memory than the Windows version.
 
 ## Blinkr for Android
 
