@@ -65,6 +65,11 @@ class Store(context: Context) {
     var blinkMin by pref(10)
     var name by pref("")
     var toured by pref(false)
+    /** Pages go on playing when nobody sees them. */
+    var back by pref(true)
+    /** How often, and when, the person was asked to make Blinkr the default browser. */
+    var asked by pref(0)
+    var askedAt by pref(0L)
     var toldOld by pref("") // the web engine's version for which the person was asked to update
     var textZoom by pref(100)
     var listsChecked by pref(0L)

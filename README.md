@@ -5,13 +5,15 @@
 <p align="center">
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2-win.zip">Windows</a></b> ·
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3-linux-x86_64.tar.gz">Linux</a></b> ·
-  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk">Android</a></b> ·
+  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk">Android</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
   <a href="#fewer-ads">Fewer ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
   <a href="#one-file-three-lanes">Fast downloads</a> ·
   <a href="#on-linux-too">On Linux</a> ·
   <a href="#on-your-phone-too">On your phone</a> ·
+  <a href="#leave-the-app-keep-the-music">Background play</a> ·
+  <a href="#turn-a-site-into-an-app">Sites as apps</a> ·
   <a href="#how-it-fits-in-3-mb">How it works</a> ·
   <a href="docs/GUIDE.md">Full guide</a>
 </p>
@@ -20,7 +22,7 @@
 portable, and for Android 10 and newer.
 
 - **Floppy-disk small.** The whole Windows download is 1.4 MB. A floppy disk held 1.44. Linux takes 2.2 MB and
-  Android 2.7 MB.
+  Android 2.8 MB.
 - **Pocket portable.** One program, no installer, on Windows and Linux. It lives in any folder or on a USB stick.
 - **Skips ads on some popular sites.** On from the first start, using Brave's open-source engine and lists that update by themselves.
 - **DNS on the toolbar.** 16 options behind one button. The change applies to Blinkr only, not to the rest of your PC or phone.
@@ -71,13 +73,46 @@ in it, and it has no picture-in-picture or password saving. The complete source 
 | ![The list of DNS services on Android, with AdGuard selected](docs/android-dns.jpg) | ![The home page on Android with the Chola empire wallpaper](docs/android-chola.jpg) | ![The home page on Android with the Dusk wallpaper](docs/android-dusk.jpg) |
 | **DNS behind the shield** | **Chola empire** | **Dusk** |
 
-[Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk) is a 2.7 MB app for Android 10 and newer.
+[Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk) is a 2.8 MB app for Android 10 and newer.
 
 - **Skips ads on some sites**, so you get to the page or the video sooner.
+- **Music and videos play on** when you leave the app, with Android Auto for the car. New in 0.6.5, and shown below.
 - **The same 16 DNS options** for Blinkr only, all encrypted except System.
 - **Three connections per file** for big downloads, with a notification when they are ready.
+- **Any site as an app** on your Home screen, with the site's own icon.
 - **Private and Blink tabs** that stay out of screenshots.
 - **Reader mode, find in page, desktop site, bookmarks, history** and the same calculated wallpapers.
+
+### Leave the app, keep the music
+
+<p align="center"><img src="docs/android-music.jpg" width="250" alt="A music site in Blinkr on Android that plays a song"></p>
+
+Music and the sound of videos play on when you open another app, switch to another tab or turn the screen off. Pause, play and skip
+from the notification, the lock screen or your headphones. You can turn this off in **Settings > Music and videos**, and a private
+tab never shows what it plays.
+
+**In the car,** Android Auto shows what is playing, with the buttons on the car screen. The car gets the sound and the controls, not the
+video. Android Auto hides media apps from outside the Play Store until you allow them, once:
+
+1. On your phone, open the Android Auto settings and tap **Version**.
+2. Tap **Version and permission info** ten times and confirm.
+3. Open the menu in the top corner, choose **Developer settings** and turn on **Unknown sources**.
+
+The picture shows a demo site. Sites change, and some may stop playing when you leave them.
+
+### Turn a site into an app
+
+| | | |
+| :---: | :---: | :---: |
+| ![The Install app panel with the icon and name of the site, and the buttons Install and Add shortcut](docs/android-install.jpg) | ![A Home screen with three sites installed as apps: Tides, Recipes and Bus times](docs/android-apps.jpg) | ![The installed site Tides in its own window, with a status bar in its own dark blue and no address box](docs/android-site.jpg) |
+| **1. Tap Install app in the menu** | **2. Find it on your Home screen** | **3. Open it like any app** |
+
+An installed site has its own icon, its own window without an address box, and its own card among your recent apps. Ad skipping, your
+DNS choice, sign-ins and downloads work there as in the browser. Pull down to reload. When the site leads to another one, a bar on
+top shows where you are and takes you back. **Add shortcut** puts a page on the Home screen that opens in a normal tab.
+
+The pictures show demo sites. Your phone may add a small Blinkr mark to the icon, and installed sites cannot send notifications.
+Some phones first want you to allow **Home screen shortcuts** for Blinkr in Android's settings, and Blinkr tells you when that seems to be the case.
 
 The memory meter, sidebar tabs and bookmark import are only in the Windows and Linux versions. The complete source is in
 [`android/`](android).
@@ -227,7 +262,7 @@ To update, replace the file `blinkr` and keep the `Blinkr Data` folder.
 
 ### On Android
 
-1. On your phone, download [blinkr-0.6.3.apk](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3.apk) and open the file.
+1. On your phone, download [blinkr-0.6.5.apk](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk) and open the file.
 2. Android asks you to allow installs from your browser the first time. Allow it, then press **Install**.
 
 You need Android 10 or newer, on a phone or tablet with an ARM processor, which nearly all have. The app is not in the Play
@@ -237,7 +272,7 @@ ads and private tabs need a recent version.
 To update, install the new file over the old app. Your bookmarks, tabs and settings stay. The SHA-256 of this version is:
 
 ```text
-588b0edb74e49d91813d0e8ae5be3057c7221ba1acb69750daad3aa32682b10e
+4db0878f633623ffb85acdfcbd998d1b498dec6a212cbcae4a9310f74ee88038
 ```
 
 ## How it fits in 3 MB

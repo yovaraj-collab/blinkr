@@ -61,6 +61,21 @@ class NetTest {
         assertEquals(setOf("bytes=0-", "bytes=2333334-4666667", "bytes=4666668-7000002"), ranges.toSet())
     }
 
+    @Test fun anotherSiteDoesNotGetTheCookies() {
+        val seen = Collections.synchronizedList(ArrayList<String?>())
+        val other = server { seen.add(it.getHeader("Cookie")); MockResponse().setBody("done") }
+        val at = other.url("/x.bin").newBuilder().host("127.0.0.1").build().toString()
+        val first = server { assertEquals("a=b", it.getHeader("Cookie")); MockResponse().setResponseCode(302).setHeader("Location", at) }
+        for (own in listOf(null, "c=d")) {
+            val f = File.createTempFile("fetch", "")
+            val from = first.url("/f.bin").newBuilder().host("localhost").build().toString()
+            Fetch(web, Wanted(from, mapOf("Cookie" to "a=b"), "f.bin", "") { u -> own?.takeIf { u == at } }) { RandomAccessFile(f, "rw").channel }.run()
+            assertEquals("done", f.readText())
+            f.delete()
+        }
+        assertEquals(listOf(null, "c=d"), seen)
+    }
+
     @Test fun serversWithoutPartsStillWork() {
         val s = server { MockResponse().setBody(Buffer().write(data)) }
         val (got, job) = fetch(s)

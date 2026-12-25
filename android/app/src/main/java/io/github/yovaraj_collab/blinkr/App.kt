@@ -17,6 +17,9 @@ class App : Application() {
     lateinit var filters: Filters
     lateinit var downloads: Downloads
     lateinit var tabs: Tabs
+    lateinit var player: Player
+    /** For small things such as the icon of a site. Uses the chosen DNS service. */
+    lateinit var web: OkHttpClient
     /** False on a phone whose web engine is too old for it. Then Android's DNS is used for pages. */
     val dnsWorks by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }
 
@@ -25,12 +28,29 @@ class App : Application() {
         store = Store(this)
         val plain = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         names = Names(plain).apply { use(store.dnsUrl) }
-        val web = plain.newBuilder().dns(names).build()
+        web = plain.newBuilder().dns(names).build()
         proxy = LocalProxy(names).apply { start() }
         filters = Filters(File(filesDir, "filters"), store) { web }
         downloads = Downloads(this, store, web)
         tabs = Tabs(this)
+        player = Player(this)
         filters.open()
+    }
+
+    private var ready = false
+    private val waiting = ArrayList<() -> Unit>()
+
+    /** The first page, in whichever window, waits until the web engine knows the DNS choice. */
+    fun start(then: () -> Unit) {
+        if (ready) return then()
+        waiting.add(then)
+        if (waiting.size > 1) return
+        tabs.prepare()
+        applyDns {
+            ready = true
+            waiting.forEach { it() }
+            waiting.clear()
+        }
     }
 
     /** Use the chosen DNS service from now on, then go on with `after`. */

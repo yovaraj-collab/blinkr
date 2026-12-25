@@ -1,7 +1,6 @@
 package io.github.yovaraj_collab.blinkr
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -13,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
@@ -40,8 +40,11 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 enum class Kind { NORMAL, PRIVATE, BLINK }
 
@@ -69,6 +72,8 @@ class Tab(val kind: Kind, url: String, var title: String) {
     val blocked = AtomicInteger()
     /** The tab whose link opened this one. */
     var parent: Tab? = null
+    /** The window of an installed site that this page is in. It is not one of the browser's tabs then. */
+    var site: SiteActivity? = null
     val hidden get() = kind != Kind.NORMAL
     val home get() = url.isEmpty()
 
@@ -76,6 +81,21 @@ class Tab(val kind: Kind, url: String, var title: String) {
     val scripts = LinkedHashMap<String, ScriptHandler>()
     var scriptsFrom = -1
     var blobToken = ""
+    /** Pictures that the page is fetching. */
+    val pictures = HashMap<String, ArrayBlockingQueue<String>>()
+
+    /** What the frames of the page play, by a name that each frame chose. The newest is the last one. */
+    val sounds = LinkedHashMap<String, Sound>()
+    val loud get() = sounds.values.any { it.on }
+    /** When the page became quiet. The next song may be on its way. */
+    var quiet = -60_000L
+    val sound get() = sounds.values.lastOrNull { it.on } ?: sounds.values.lastOrNull()
+    /** The site that has played with sound here. Its next song may start without a touch. */
+    var played = ""
+    /** For other parts of Android, which cannot hold a tab. */
+    val id = ++count
+
+    private companion object { var count = 0 }
 }
 
 /** All tabs, and the web engine behind them. Lives as long as the app; the activity shows it. */
@@ -84,11 +104,20 @@ class Tabs(private val app: App) {
     var current: Tab? = null
         private set
     var ui: MainActivity? = null
+    /** The windows of installed sites that are open. */
+    val sites = ArrayList<SiteActivity>()
+    private fun windowOf(t: Tab): Shell? = t.site ?: ui
+    fun every() = all + sites.flatMap { it.pages }
+    fun of(a: Shell): List<Tab> = if (a is SiteActivity) a.pages else all
+    fun rootOf(t: Tab): Root? = windowOf(t)?.root
+    fun roots() = (listOfNotNull(ui) + sites).map { it.root }
     private val store get() = app.store
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val icons = File(app.cacheDir, "icons")
     private val iconCache = HashMap<String, Bitmap?>()
+    /** Sites whose best icon was looked for since the start. */
+    private val looked = HashSet<String>()
     private val trusted = HashSet<String>()
     @Volatile private var block = true
     @Volatile private var youtube = true
@@ -100,11 +129,17 @@ class Tabs(private val app: App) {
     val oldEngine by lazy { !has(WebViewFeature.DOCUMENT_START_SCRIPT) }
     val canHide by lazy { has(WebViewFeature.MULTI_PROFILE) }
     private var jar = ""
+    private val siteScript by lazy { app.assets.open("site.js").bufferedReader().readText() }
+    private val soundScript by lazy { app.assets.open("sound.js").bufferedReader().readText() }
+    /** An older engine cannot tell what a page plays, so pages are quiet when nobody sees them. */
+    val canPlay by lazy { has(WebViewFeature.DOCUMENT_START_SCRIPT) && has(WebViewFeature.WEB_MESSAGE_LISTENER) }
+    /** What the engine says it is. */
+    val agent by lazy { agent(WebSettings.getDefaultUserAgent(app), false) }
 
     fun settingsChanged() {
         block = store.block
         youtube = store.youtube
-        all.forEach { it.scriptsFrom = -1 }
+        every().forEach { it.scriptsFrom = -1 }
     }
 
     /** Once, before the first page: remove what a private tab left behind when the app was ended. */
@@ -143,6 +178,7 @@ class Tabs(private val app: App) {
     }
 
     fun close(t: Tab) {
+        t.site?.let { return it.close(t) }
         val i = all.indexOf(t)
         if (i < 0) return
         all.removeAt(i)
@@ -158,13 +194,14 @@ class Tabs(private val app: App) {
         }
     }
 
-    private fun kill(t: Tab) {
+    fun kill(t: Tab) {
         t.web?.let { w ->
             (w.parent as? ViewGroup)?.removeView(w)
             w.stopLoading()
             w.destroy()
         }
         t.web = null
+        app.player.gone(t)
         t.scripts.clear()
         t.scriptsFrom = -1
     }
@@ -196,7 +233,7 @@ class Tabs(private val app: App) {
         kill(t)
     }
 
-    fun sleepOthers() = all.filter { it !== current && it.web != null }.forEach { sleep(it) }
+    fun sleepOthers() = all.filter { it !== current && it.web != null && !it.loud }.forEach { sleep(it) }
 
     fun sleepAll() = all.forEach { sleep(it) }
 
@@ -205,24 +242,24 @@ class Tabs(private val app: App) {
         val now = System.currentTimeMillis()
         all.filter { it.ends in 1..now }.forEach { close(it) }
         val music = app.getSystemService(AudioManager::class.java).isMusicActive
-        if (store.sleepMin > 0 && !music) all.filter { it !== current && it.web != null && now - it.seen > store.sleepMin * 60_000L }.forEach { sleep(it) }
+        if (store.sleepMin > 0 && !music) all.filter { it !== current && it.web != null && !it.loud && now - it.seen > store.sleepMin * 60_000L }.forEach { sleep(it) }
         app.filters.refresh()
     }
 
     private fun wake(t: Tab) {
         if (t.home || t.web != null) return
         val a = ui ?: return
-        val w = make(t, a)
         val s = t.state
         t.state = null
-        if (s != null) {
-            val list = w.restoreState(s)
-            if (list != null && list.size > 0) {
-                for (i in 0 until list.size) scriptFor(t, list.getItemAtIndex(i).url)
-                return
-            }
-        }
-        go(t, t.url)
+        if (s != null) bring(t, s) else { make(t, a); go(t, t.url) }
+    }
+
+    /** Load a page again with its Back and Forward. */
+    fun bring(t: Tab, s: Bundle) {
+        val w = make(t, windowOf(t) ?: return)
+        val list = w.restoreState(s)
+        if (list == null || list.size == 0) return go(t, t.url)
+        for (i in 0 until list.size) scriptFor(t, list.getItemAtIndex(i).url)
     }
 
     /** Open an address in this tab. */
@@ -239,10 +276,10 @@ class Tabs(private val app: App) {
         }
         t.url = url
         val fresh = t.web == null
-        val w = t.web ?: make(t, ui ?: return)
+        val w = t.web ?: make(t, windowOf(t) ?: return)
         scriptFor(t, url)
         w.loadUrl(url)
-        if (fresh && t === current) ui?.attach() else ui?.refresh()
+        windowOf(t)?.run { if (fresh && t === shown) attach() else refresh() }
     }
 
     /** Remember what a page looks like, for the list of tabs. */
@@ -266,10 +303,52 @@ class Tabs(private val app: App) {
         return iconCache.getOrPut(host) { File(icons, "$host.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } }
     }
 
-    private fun keepIcon(host: String, b: Bitmap) {
-        if (host.isEmpty() || host.contains('/') || iconCache[host]?.let { it.width >= b.width } == true) return
-        iconCache[host] = b
-        worker.execute { runCatching { icons.mkdirs(); File(icons, "$host.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+    fun keepIcon(host: String, b: Bitmap) {
+        if (host.isEmpty() || host.contains('/') || iconFor(host)?.let { it.width >= b.width } == true) return
+        val small = Sites.atMost(b, 192)
+        iconCache[host] = small
+        worker.execute { runCatching { icons.mkdirs(); File(icons, "$host.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+    }
+
+    /** Look for a better picture of this site than the small one that the engine hands over. Once for each site. */
+    fun better(t: Tab) {
+        val w = t.web ?: return
+        val page = t.url
+        val host = hostOf(page)
+        if (t.hidden || !isWeb(page) || t.trouble != null || (iconFor(host)?.width ?: 0) >= 128 || !looked.add(host)) return
+        w.evaluateJavascript(About.ASK) { raw ->
+            val said = runCatching { org.json.JSONObject(raw) }.getOrNull()
+            if (said == null || t.url != page) { looked.remove(host); return@evaluateJavascript }
+            val own = listOfNotNull(iconFor(host), t.icon)
+            val agent = w.settings.userAgentString
+            thread(name = "icon") {
+                val p = Sites.picture(app, page, agent, said, own, asker(t)) ?: return@thread
+                main.post { keepIcon(host, p.first); ui?.marksSeen() }
+            }
+        }
+    }
+
+    /** Lets the open page fetch a picture, because some sites answer nobody else. The answer waits for it, so it is not for the main thread. */
+    fun asker(t: Tab): (String) -> ByteArray? = { url ->
+        val box = ArrayBlockingQueue<String>(1)
+        main.post {
+            val w = t.web
+            if (w == null || !has(WebViewFeature.WEB_MESSAGE_LISTENER)) box.offer("") else {
+                val token = java.util.UUID.randomUUID().toString()
+                t.pictures[token] = box
+                w.evaluateJavascript("""(async()=>{const say=s=>blinkrPort.postMessage('icon\n$token\n'+s);try{const a=await fetch(${org.json.JSONObject.quote(url)}),b=await a.blob();if(!a.ok||b.size>4e6)throw 0;
+                    const r=new FileReader();r.onload=()=>say(r.result.split(',')[1]||'');r.readAsDataURL(b)}catch{say('')}})()""", null)
+            }
+        }
+        box.poll(6, TimeUnit.SECONDS)?.takeIf { it.isNotEmpty() }?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+    }
+
+    /** The history is cleared, and the pictures of its sites go with it. */
+    fun forgetIcons() {
+        val keep = store.marks.map { hostOf(it.url) }.toSet()
+        iconCache.keys.retainAll(keep)
+        looked.retainAll(keep)
+        worker.execute { icons.listFiles()?.filter { it.name.removeSuffix(".png") !in keep }?.forEach { it.delete() } }
     }
 
     fun clearData(done: () -> Unit) {
@@ -277,6 +356,7 @@ class Tabs(private val app: App) {
         all.forEach { it.state = null; it.thumb = null }
         WebStorage.getInstance().deleteAllData()
         iconCache.clear()
+        looked.clear()
         worker.execute { icons.deleteRecursively() }
         ui?.let { a -> WebView(a).apply { clearCache(true); clearFormData(); destroy() } }
         CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush(); done() }
@@ -324,6 +404,8 @@ class Tabs(private val app: App) {
             t.scripts.values.forEach { it.remove() }
             t.scripts.clear()
             t.scriptsFrom = app.filters.version
+            if (canPlay) t.scripts["~"] = WebViewCompat.addDocumentStartJavaScript(w, soundScript, setOf("*"))
+            if (t.site != null) t.scripts["+"] = WebViewCompat.addDocumentStartJavaScript(w, siteScript, setOf("*"))
             if (youtube) {
                 val where = YOUTUBE.flatMap { listOf("https://$it", "https://*.$it") }.toSet()
                 t.scripts[""] = WebViewCompat.addDocumentStartJavaScript(w, Core.youtubeScript(), where)
@@ -350,6 +432,11 @@ class Tabs(private val app: App) {
                 val hide = Core.hideMore(page, data.substring(6))
                 if (hide.isNotEmpty()) main.post { runCatching { reply("hide\n$hide") } }
             }
+        } else if (data.startsWith("icon\n")) {
+            val p = data.split('\n', limit = 3)
+            if (p.size == 3) t.pictures.remove(p[1])?.offer(p[2])
+        } else if (data.startsWith("pull\n")) {
+            t.site?.canPull(data == "pull\nyes")
         } else if (data.startsWith("file\n")) {
             val p = data.split('\n', limit = 5)
             if (p.size < 5 || t.blobToken.isEmpty() || p[1] != t.blobToken) return
@@ -364,7 +451,7 @@ class Tabs(private val app: App) {
     // ---- the web engine ----
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun make(t: Tab, a: Activity): WebView {
+    private fun make(t: Tab, a: Shell): WebView {
         val w = WebView(a)
         t.web = w
         if (t.hidden) {
@@ -392,12 +479,14 @@ class Tabs(private val app: App) {
             if (has(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(this, emptySet())
         }
         if (has(WebViewFeature.WEB_MESSAGE_LISTENER)) WebViewCompat.addWebMessageListener(w, "blinkrPort", setOf("*")) { _, msg, _, top, reply ->
-            if (top) heard(t, msg.data.orEmpty()) { reply.postMessage(it) }
+            val data = msg.data.orEmpty()
+            if (data.startsWith("sound\n")) app.player.heard(t, data.substring(6), reply)
+            else if (top) heard(t, data) { reply.postMessage(it) }
         }
         w.webViewClient = Client(t)
         w.webChromeClient = Chrome(t)
         w.setDownloadListener { url, agent, disposition, mime, _ -> download(t, url, agent, disposition, mime.orEmpty()) }
-        w.setOnLongClickListener { ui?.held(t, w) ?: false }
+        w.setOnLongClickListener { windowOf(t)?.held(t, w) ?: false }
         w.setFindListener { at, n, _ -> ui?.found(if (n == 0) 0 else at + 1, n) }
         w.setBackgroundColor(a.resources.getColor(R.color.page, a.theme))
         return w
@@ -419,11 +508,11 @@ class Tabs(private val app: App) {
     }
 
     fun download(t: Tab, url: String, agent: String, disposition: String?, mime: String) {
-        ui?.askForNotes()
+        windowOf(t)?.askForNotes()
         val w = t.web
         when {
             url.startsWith("blob:") -> {
-                if (!has(WebViewFeature.WEB_MESSAGE_LISTENER)) return ui?.toast("Update Android System WebView to save this file") ?: Unit
+                if (!has(WebViewFeature.WEB_MESSAGE_LISTENER)) return windowOf(t)?.toast("Update Android System WebView to save this file") ?: Unit
                 t.blobToken = java.util.UUID.randomUUID().toString()
                 val u = org.json.JSONObject.quote(url)
                 w?.evaluateJavascript("""(async()=>{const b=await(await fetch($u)).blob(),r=new FileReader();r.onload=()=>blinkrPort.postMessage(['file','${t.blobToken}',
@@ -441,9 +530,9 @@ class Tabs(private val app: App) {
                 head["User-Agent"] = agent
                 jar.getCookie(url)?.let { head["Cookie"] = it }
                 if (isWeb(t.url) && t.url != url && !(t.url.startsWith("https:") && url.startsWith("http:"))) head["Referer"] = t.url
-                app.downloads.start(Wanted(url, head, Fetch.nameFor(url, disposition, mime), mime), t.hidden)
+                app.downloads.start(Wanted(url, head, Fetch.nameFor(url, disposition, mime), mime) { u -> runCatching { jar.getCookie(u) }.getOrNull() }, t.hidden)
                 // A tab that was opened only for this file has nothing to show.
-                if (w != null && w.copyBackForwardList().size == 0) if (all.size > 1) close(t) else go(t, "")
+                if (w != null && w.copyBackForwardList().size == 0) if (t.site != null || all.size > 1) close(t) else go(t, "")
             }
         }
     }
@@ -464,7 +553,7 @@ class Tabs(private val app: App) {
                 return false
             }
             if (url.startsWith("about:") || url.startsWith("blob:") || url.startsWith("data:") || url.startsWith("javascript:")) return false
-            if (request.isForMainFrame || request.hasGesture()) ui?.leave(t, url)
+            if (request.isForMainFrame || request.hasGesture()) windowOf(t)?.leave(t, url)
             return true
         }
 
@@ -472,22 +561,30 @@ class Tabs(private val app: App) {
             if (url != "about:blank" || !t.home) t.url = url
             t.icon = null
             t.reader = false
+            if (t.loud) t.quiet = SystemClock.elapsedRealtime()
+            t.sounds.clear()
+            view.settings.mediaPlaybackRequiresUserGesture = t.played.isEmpty() || hostOf(url) != t.played
+            app.player.changed(t)
             t.blocked.set(0)
             t.progress = 5
             if (t.trouble?.proceed == null) t.trouble = null
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             t.progress = 100
             if (!t.hidden) save()
-            ui?.refresh()
+            if (store.marks.any { hostOf(it.url) == hostOf(url) }) better(t)
+            t.site?.loaded(t)
+            windowOf(t)?.refresh()
         }
+
+        override fun onPageCommitVisible(view: WebView, url: String) { t.site?.visible() }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             t.url = url
             if (!t.hidden && isWeb(url) && t.trouble == null) store.visit(url, "")
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -502,7 +599,7 @@ class Tabs(private val app: App) {
                 what.contains("TUNNEL") || error.errorCode == ERROR_HOST_LOOKUP -> Trouble("$host was not found", if (own) "The site does not answer, does not exist, or is blocked by ${store.dns.name}." else "The site does not answer or does not exist.", dns = own)
                 else -> Trouble("$host cannot be opened", what.removePrefix("net::").removePrefix("ERR_").replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() })
             }
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -518,22 +615,22 @@ class Tabs(private val app: App) {
             }
             if (!isWeb(t.url)) t.url = error.url // a new window that has shown nothing yet
             t.trouble = Trouble("The connection to $host is not safe", "$why Someone may be trying to read what you send.", proceed = host)
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
             if (handler.useHttpAuthUsernamePassword()) view.getHttpAuthUsernamePassword(host, realm)?.let { return handler.proceed(it[0], it[1]) }
-            val a = ui ?: return handler.cancel()
+            val a = windowOf(t) ?: return handler.cancel()
             a.askSignIn(host, { handler.cancel() }) { name, word -> handler.proceed(name, word) }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             // All pages of one kind share the process that ended.
-            for (x in all.filter { it.web === view }) {
+            for (x in every().filter { it.web === view }) {
                 kill(x)
-                if (x === current) {
+                if (x === windowOf(x)?.shown) {
                     x.trouble = Trouble("This page stopped working", "It ran out of memory or crashed. Your other tabs are fine.")
-                    ui?.attach()
+                    windowOf(x)?.attach()
                 }
             }
             return true
@@ -545,50 +642,51 @@ class Tabs(private val app: App) {
     private inner class Chrome(val t: Tab) : WebChromeClient() {
         override fun onProgressChanged(view: WebView, n: Int) {
             t.progress = n
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onReceivedTitle(view: WebView, title: String?) {
-            t.title = title.orEmpty()
+            // The engine's own error page is not the site's name.
+            t.title = if (t.trouble == null) title.orEmpty() else ""
             if (!t.hidden && isWeb(t.url) && t.trouble == null) store.visit(t.url, t.title)
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onReceivedIcon(view: WebView, icon: Bitmap) {
             t.icon = icon
             if (!t.hidden) keepIcon(hostOf(t.url), icon)
-            ui?.refresh()
+            windowOf(t)?.refresh()
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             // Without a touch it is a pop-up.
-            val a = ui
+            val a = windowOf(t)
             if (!isUserGesture || a == null) return false
-            val n = add("about:blank", t.kind, show = false, parent = t)
+            val n = t.site?.add(t) ?: add("about:blank", t.kind, show = false, parent = t)
             if (t.kind == Kind.BLINK) n.ends = t.ends
             val w = make(n, a)
             (resultMsg.obj as WebView.WebViewTransport).webView = w
             scriptFor(n, "about:blank")
             view.hitTestResult.extra?.let { if (isWeb(it)) scriptFor(n, it) }
             resultMsg.sendToTarget()
-            show(n)
+            if (n.site != null) a.attach() else show(n)
             return true
         }
 
         override fun onCloseWindow(window: WebView) = close(t)
-        override fun onShowCustomView(view: View, callback: CustomViewCallback) { ui?.fullScreen(view, callback) ?: callback.onCustomViewHidden() }
-        override fun onHideCustomView() { ui?.fullScreen(null, null) }
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) { windowOf(t)?.fullScreen(view, callback) ?: callback.onCustomViewHidden() }
+        override fun onHideCustomView() { windowOf(t)?.fullScreen(null, null) }
         override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
         override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-            val a = ui ?: return false
+            val a = windowOf(t) ?: return false
             a.pickFiles(params, done)
             return true
         }
 
-        override fun onPermissionRequest(request: PermissionRequest) { ui?.askPermission(request) ?: request.deny() }
+        override fun onPermissionRequest(request: PermissionRequest) { windowOf(t)?.askPermission(request) ?: request.deny() }
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-            ui?.askPlace(origin, callback) ?: callback.invoke(origin, false, false)
+            windowOf(t)?.askPlace(origin, callback) ?: callback.invoke(origin, false, false)
         }
     }
 

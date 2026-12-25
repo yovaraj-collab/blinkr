@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For Android Auto: music and videos of pages can be heard and controlled in the car. -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

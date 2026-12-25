@@ -79,6 +79,8 @@ object Icons {
     const val SHARE = "O 17 6 2.2 O 7 12 2.2 O 17 18 2.2 M 9 10.9 L 15 7.1 M 9 13.1 L 15 16.9"
     const val BOOK = "M 12 7 C 9.6 5.4 7 5.2 4.5 5.8 L 4.5 17.6 C 7 17 9.6 17.2 12 18.8 C 14.4 17.2 17 17 19.5 17.6 L 19.5 5.8 C 17 5.2 14.4 5.4 12 7 L 12 18.8"
     const val DESK = "M 4 5.5 L 20 5.5 L 20 16 L 4 16 Z M 9 19.5 L 15 19.5 M 12 16 L 12 19.5"
+    const val INSTALL = "M 13 3.5 L 7 3.5 L 7 20.5 L 17 20.5 L 17 14 M 11 17.6 L 13 17.6 M 17 3.5 L 17 10.5 M 13.8 7.6 L 17 10.8 L 20.2 7.6"
+    const val OPEN_IN = "M 13.5 5 L 19 5 L 19 10.5 M 19 5 L 11 13 M 10 6 L 5 6 L 5 19 L 18 19 L 18 14"
     const val UP = "M 6 14.5 L 12 8.5 L 18 14.5"
     const val DOWN = "M 6 9.5 L 12 15.5 L 18 9.5"
     const val TABS = "M 6 6 L 18 6 L 18 18 L 6 18 Z"

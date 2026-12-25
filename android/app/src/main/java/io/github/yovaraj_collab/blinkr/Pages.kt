@@ -28,7 +28,6 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.Switch
-import android.widget.TextView
 import java.io.File
 import java.util.Calendar
 import java.util.Date
@@ -52,19 +51,21 @@ object Walls {
         val dir = File(a.cacheDir, "walls")
         worker.execute {
             val file = File(dir, "$key.webp")
-            val b = file.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
-                ?: Bitmap.createBitmap(Core.paint(n, w, h, accent), w, h, Bitmap.Config.ARGB_8888)
+            val old = BitmapFactory.decodeFile(file.path)
+            val b = old ?: Bitmap.createBitmap(Core.paint(n, w, h, accent), w, h, Bitmap.Config.ARGB_8888)
             main.post {
                 if (kept.size > 12) kept.remove(kept.keys.first())
                 kept[key] = b
                 then(b)
             }
-            if (!file.exists()) runCatching {
+            if (old == null) runCatching {
                 dir.mkdirs()
                 // Pictures for another size of the window are not needed for long.
                 dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(20)?.forEach { it.delete() }
+                // Written beside it and then swapped in, so that an app that is ended meanwhile leaves no half file.
+                val tmp = File(dir, "$key.tmp")
                 @Suppress("DEPRECATION")
-                file.outputStream().use { b.compress(Bitmap.CompressFormat.WEBP, 95, it) }
+                if (tmp.outputStream().use { b.compress(Bitmap.CompressFormat.WEBP, 95, it) }) tmp.renameTo(file)
             }
         }
     }
@@ -197,7 +198,7 @@ class HomeView(private val a: MainActivity, private val t: Tab) : FrameLayout(a)
             val r = LinearLayout(a)
             for (m in some) {
                 val icon = a.tabs.iconFor(hostOf(m.url))
-                val face = if (icon != null) ImageView(a).apply { setImageBitmap(icon); setPadding(dp(13), dp(13), dp(13), dp(13)) }
+                val face = if (icon != null) ImageView(a).apply { setImageBitmap(Sites.tile(icon, dp(54))); clipToOutline = true }
                 else a.label(hostOf(m.url).take(1).uppercase(), 21f, look.accent, true).apply { gravity = Gravity.CENTER }
                 face.background = shape(look.field, dp(16).toFloat())
                 val c = a.column(face.at(54, 54), words(m.title, 12f, soft).at(FILL, WRAP, top = 6)).apply { gravity = Gravity.CENTER_HORIZONTAL; pad(4, 7) }
@@ -298,6 +299,7 @@ private fun MainActivity.clearHistory(then: () -> Unit) {
     AlertDialog.Builder(this).setTitle("Clear the history?").setMessage("${store.history.size} pages will be forgotten. Bookmarks stay.").setPositiveButton("Clear") { _, _ ->
         store.history.clear()
         store.saveHistory()
+        tabs.forgetIcons()
         tabs.all.forEach { it.web?.clearHistory() }
         then()
     }.setNegativeButton("Cancel", null).show()
@@ -494,7 +496,7 @@ class Flow(a: MainActivity, views: List<View>, private val gap: Int = 8) : ViewG
 }
 
 /** The DNS services, two beside each other. */
-fun MainActivity.servers(then: () -> Unit): View {
+fun Shell.servers(then: () -> Unit): View {
     val body = column()
     if (!app.dnsWorks) body.addView(label("The web engine on this phone is too old for this choice. Update Android System WebView (or Chrome) in the Play Store.", 14f, look.warn, lines = 0).apply { pad(8, 8) })
     for (two in DNS.chunked(2)) {
@@ -516,7 +518,7 @@ fun MainActivity.servers(then: () -> Unit): View {
     return body
 }
 
-private fun MainActivity.askOwnDns(then: () -> Unit) {
+private fun Shell.askOwnDns(then: () -> Unit) {
     val field = EditText(this).apply { setText(store.dnsOwn); hint = "https://dns.example/dns-query"; isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
     AlertDialog.Builder(this).setTitle("Your DNS server").setMessage("A DNS-over-HTTPS address.").setView(FrameLayout(this).apply { pad(22, 4); addView(field) })
         .setPositiveButton("Use it") { _, _ ->
@@ -566,6 +568,11 @@ private fun Rack.homePage() {
     if (s.homeSite) field("Your home website", null, s.homeUrl, "Type an address", true) { s.homeUrl = if (it.isEmpty()) "" else Core.resolve(it, s.engine); null }
 }
 
+private fun Rack.playing() = switch("Play in the background", if (a.tabs.canPlay) "Music and the sound of videos go on when you leave Blinkr or turn the screen off. Works with Android Auto too" else "Needs a newer web engine. Update Android System WebView in the Play Store", a.store.back) {
+    a.store.back = it
+    a.app.player.settingChanged()
+}
+
 private fun Rack.engine() = pick("Search with", "When you type something that is not an address", ENGINES.indices.map { it to ENGINES[it] }, a.store.engine) { a.store.engine = it }
 private fun Rack.name() = field("What should we call you?", "Shown with the greeting. It stays on this phone", a.store.name, "Your name", false) { a.store.name = it; if (a.tabs.current?.home == true) a.attach(); null }
 
@@ -596,6 +603,8 @@ fun MainActivity.settings(at: String? = null, y: Int = -1, x: Int = 0) {
         switch("Reopen tabs at start", "A page loads only when you open its tab", s.restore) { s.restore = it }
         pick("Free the memory of idle tabs after", "Not while music plays. Text typed into forms is lost", listOf(5 to "5 min", 15 to "15 min", 60 to "1 hour", 0 to "Never"), s.sleepMin) { s.sleepMin = it }
         name()
+        head("Music and videos")
+        playing()
         head("General")
         engine()
         button("Default browser", if (isDefault) "Links in other apps open in Blinkr" else "Open links from other apps in Blinkr", if (isDefault) "Change" else "Make default") { makeDefault() }
@@ -626,7 +635,7 @@ fun MainActivity.tour(step: Int = tourStep, y: Int = 0) {
         0 -> { rack.wallpaper(); rack.theme(); rack.mode(); "Welcome to Blinkr" to "Pick a look. You can change all of this later in Settings" }
         1 -> { body.addView(servers(again), FILL, WRAP); "Choose your DNS" to "It turns site names into addresses. The shield button at the top changes it any time" }
         2 -> { rack.homePage(); rack.engine(); rack.switch("Skip ads on YouTube", "And block ads and trackers elsewhere", store.youtube) { store.youtube = it; tabs.settingsChanged() }; "Make it yours" to "How the browser starts and searches" }
-        else -> { rack.name(); rack.button("Default browser", "Open links from other apps in Blinkr", if (isDefault) "Done" else "Make default") { makeDefault() }; "One last thing" to "Both are up to you" }
+        else -> { rack.name(); rack.playing(); "Almost there" to "Two small things that are up to you" }
     }
     fun end() {
         store.toured = true
@@ -636,6 +645,7 @@ fun MainActivity.tour(step: Int = tourStep, y: Int = 0) {
         val t = tabs.current
         if (t != null && t.home && tabs.all.size == 1 && store.homeSite && store.homeUrl.isNotEmpty()) goHome() else attach()
         checkEngine()
+        askDefault()
     }
     val dots = row(*Array(4) { i -> View(this).apply { background = shape(if (i == step) look.accent else look.dim, dp(4).toFloat()) }.at(if (i == step) 20 else 8, 8, left = 4, right = 4) })
     val logo = ImageView(this).apply { setImageResource(R.drawable.eye) }

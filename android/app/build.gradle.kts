@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.yovaraj_collab.blinkr"
         minSdk = 29 // Android 10
         targetSdk = 36
-        versionCode = 603
-        versionName = "0.6.3"
+        versionCode = 605
+        versionName = "0.6.5"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(',') }
     }
     buildFeatures { buildConfig = true }
@@ -59,5 +59,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

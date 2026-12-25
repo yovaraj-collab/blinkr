@@ -34,14 +34,21 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-/** What to fetch. Headers are those the web page would have sent. */
-class Wanted(val url: String, val headers: Map<String, String>, val name: String, val mime: String)
+/** What to fetch. Headers are those the web page would have sent. `cookies` gives those of another site, when this one sends us there. */
+class Wanted(val url: String, val headers: Map<String, String>, val name: String, val mime: String, val cookies: (String) -> String? = { null })
 
 /**
  * Fetches one file. When the server can send parts, up to [LANES] connections each bring one, which helps where a site
  * limits the speed of a connection. The first connection asks for the whole file, so nothing is lost when it cannot.
  */
-class Fetch(private val web: OkHttpClient, private val want: Wanted, private val open: (Response) -> FileChannel) {
+class Fetch(client: OkHttpClient, private val want: Wanted, private val open: (Response) -> FileChannel) {
+    private val web = client.newBuilder().addNetworkInterceptor { c ->
+        val r = c.request()
+        // Each site gets its own cookies only.
+        if (r.url.host == c.call().request().url.host) c.proceed(r)
+        else c.proceed(r.newBuilder().apply { want.cookies(r.url.toString())?.let { header("Cookie", it) } ?: removeHeader("Cookie") }.build())
+    }.build()
+
     class Part(val at: AtomicLong, @Volatile var end: Long)
 
     val done = AtomicLong()

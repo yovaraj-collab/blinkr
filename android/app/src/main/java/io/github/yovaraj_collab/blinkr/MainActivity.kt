@@ -1,44 +1,22 @@
 package io.github.yovaraj_collab.blinkr
 
-import android.Manifest
-import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
-import android.app.Activity
-import android.app.AlertDialog
-import android.app.PictureInPictureParams
 import android.app.role.RoleManager
-import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Insets
-import android.net.Uri
 import androidx.webkit.WebViewCompat
-import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
-import android.util.Rational
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.webkit.GeolocationPermissions
-import android.webkit.PermissionRequest
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -46,15 +24,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-class MainActivity : Activity() {
-    lateinit var app: App
-    val store get() = app.store
-    val tabs get() = app.tabs
-    lateinit var look: Look
-    private val main = Handler(Looper.getMainLooper())
-
-    private lateinit var root: FrameLayout
-    private lateinit var frame: LinearLayout
+class MainActivity : Shell() {
     private lateinit var top: LinearLayout
     private lateinit var bottom: LinearLayout
     private lateinit var stage: FrameLayout
@@ -71,40 +41,19 @@ class MainActivity : Activity() {
     private var home: HomeView? = null
     private var troubleView: View? = null
     private var troubleShown: Trouble? = null
-    /** Pages of our own that lie over the tab, the newest last. */
-    private val panels = ArrayList<Panel>()
-    private var full: View? = null
-    private var fullDone: WebChromeClient.CustomViewCallback? = null
-    private var card: View? = null
-    private var edges = Insets.NONE
-    private var typing = false
-
-    /** A page or a sheet over the tab. `remake` draws it again after something changed. */
-    class Panel(val view: View, val name: String, val remake: (() -> Unit)?, val closed: () -> Unit)
-
-    override fun attachBaseContext(base: Context) {
-        val mode = (base.applicationContext as? App)?.store?.mode ?: Store(base).mode
-        if (mode != 0) applyOverrideConfiguration(Configuration().apply {
-            uiMode = if (mode == 1) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-        })
-        super.attachBaseContext(base)
-    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(null)
-        app = application as App
         tabs.ui?.let { if (it !== this) tabs.sleepAll() }
         tabs.ui = this
         app.filters.changed = { refresh(); remake("settings") }
         app.downloads.changed = { remake("downloads"); refresh() }
-        app.downloads.ready = { got -> showCard(got) }
-        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         build()
+        if (!started) Sites.listen(app) { tabs.ui?.pinning = false; android.widget.Toast.makeText(app, "$it is on your Home screen", android.widget.Toast.LENGTH_LONG).show() }
         if (!started) {
             started = true
             refresh()
-            tabs.prepare()
-            app.applyDns { begin() }
+            app.start { begin() }
         } else if (tabs.current != null) {
             tabs.show(tabs.current!!)
             if (!store.toured) tour()
@@ -113,8 +62,10 @@ class MainActivity : Activity() {
 
     /** The first page waits until the web engine knows the DNS choice. */
     private fun begin() {
+        var called = false
         if (tabs.all.isEmpty()) {
             val asked = addressIn(intent)
+            called = asked != null
             intent = Intent()
             val (old, active) = if (store.restore) store.loadTabs() else emptyList<Mark>() to 0
             old.forEach { tabs.add(it.url, show = false, title = it.title) }
@@ -127,7 +78,10 @@ class MainActivity : Activity() {
         } else tabs.current?.let { tabs.show(it) } ?: tabs.add("")
         tabs.ready = true
         tabs.save()
-        if (!store.toured) tour() else checkEngine()
+        if (!store.toured) return tour()
+        checkEngine()
+        // Not on the way to a page that another app has opened.
+        if (!called) main.postDelayed({ if (panels.isEmpty() && full == null && !typing && finder == null && hasWindowFocus()) askDefault() }, 1200)
     }
 
     /** Asks once for each version of an old web engine. */
@@ -141,18 +95,14 @@ class MainActivity : Activity() {
 
     private fun engineVersion() = runCatching { WebViewCompat.getCurrentWebViewPackage(this)?.versionName }.getOrNull().orEmpty().ifEmpty { "unknown" }
 
-    fun updateEngine(title: String, why: String) {
-        val name = runCatching { WebViewCompat.getCurrentWebViewPackage(this)?.packageName }.getOrNull() ?: "com.google.android.webview"
-        AlertDialog.Builder(this).setTitle(title).setMessage("$why\n\nUpdate Android System WebView in the Play Store, then open Blinkr again.").setNegativeButton("Later", null)
-            .setPositiveButton("Open Play Store") { _, _ ->
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$name"))) }.onFailure { toast("The Play Store is not on this phone") }
-            }.show()
-    }
-
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         if (i.action == DOWNLOADS) return downloads()
-        addressIn(i)?.let { closePanels(); tabs.add(it) }
+        if (i.action == PLAYING) return tabs.all.firstOrNull { it.id == i.getIntExtra(PLAYING, 0) }?.let { closePanels(); if (it !== tabs.current) tabs.show(it) } ?: Unit
+        val url = addressIn(i) ?: return
+        closePanels()
+        // A shortcut goes back to its tab when that is still open.
+        tabs.all.firstOrNull { i.hasExtra(KEPT) && !it.hidden && it.url == url }?.let { tabs.show(it) } ?: tabs.add(url)
     }
 
     private fun addressIn(i: Intent?): String? = when (i?.action) {
@@ -162,23 +112,25 @@ class MainActivity : Activity() {
         else -> null
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            tabs.tick()
-            home?.minute()
-            main.postDelayed(this, 15_000)
-        }
+    override fun minute() {
+        super.minute()
+        home?.minute()
     }
+
+    override val shown get() = tabs.current
 
     override fun onResume() {
         super.onResume()
-        main.post(tick)
-        tabs.current?.web?.onResume()
+        // The window of an installed site may have put the tabs to sleep.
+        tabs.current?.let { if (it.web != null) it.web!!.onResume() else if (started && !it.home) tabs.show(it) }
     }
+
+    /** Android was asked to put an icon on the Home screen, and has not answered yet. */
+    var pinning = false
 
     override fun onPause() {
         super.onPause()
-        main.removeCallbacks(tick)
+        pinning = false // its question covers this window
         tabs.save()
     }
 
@@ -189,13 +141,7 @@ class MainActivity : Activity() {
             tabs.ui = null
             app.filters.changed = {}
             app.downloads.changed = {}
-            app.downloads.ready = {}
         }
-    }
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) tabs.sleepOthers()
     }
 
     override fun onConfigurationChanged(c: Configuration) {
@@ -206,17 +152,10 @@ class MainActivity : Activity() {
 
     // ---- the frame around the page ----
 
-    private val isDark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
     @SuppressLint("ClickableViewAccessibility")
     private fun build() {
         look = Look(isDark, tabs.current?.hidden == true, store.accent)
-        root = object : FrameLayout(this) {
-            override fun onApplyWindowInsets(i: WindowInsets): WindowInsets {
-                inset(i)
-                return i
-            }
-        }
+        root = Root(this)
         shield = iconButton(look, Icons.SHIELD, "DNS") { dnsSheet() }
         lock = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER }
         place = label("", 15f, look.text).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -251,30 +190,12 @@ class MainActivity : Activity() {
         paint()
     }
 
-    /** Colours of the frame, the status bar and the navigation bar. */
-    private fun paint() {
+    override fun paint() {
         root.setBackgroundColor(look.bar)
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 30) {
-            val both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if (look.dark) 0 else both, both)
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                if (look.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
+        paint(!look.dark)
     }
 
-    private fun inset(i: WindowInsets) {
-        @Suppress("DEPRECATION")
-        val e = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout()) else i.systemWindowInsets
-        typing = if (Build.VERSION.SDK_INT >= 30) i.isVisible(WindowInsets.Type.ime()) else e.bottom > dp(120)
-        edges = e
-        fit()
-    }
-
-    private fun fit() {
+    override fun fit() {
         val e = if (full != null) Insets.NONE else edges
         frame.setPadding(e.left, e.top, e.right, e.bottom)
         panels.forEach { room(it.view) }
@@ -282,18 +203,12 @@ class MainActivity : Activity() {
         (card?.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = edges.bottom + dp(60); card?.requestLayout() }
     }
 
-    /** Keep a page clear of the system bars. A sheet reaches behind the lower one. */
-    private fun room(v: View) {
-        val sheet = v.findViewWithTag<View>("sheet")
-        v.setPadding(edges.left, edges.top, edges.right, if (sheet == null) edges.bottom else 0)
-        sheet?.setPadding(0, 0, 0, edges.bottom)
-    }
-
     /** After a change of colours. */
     fun repaint() {
         val open = panels.toList()
         panels.clear()
         stage.removeAllViews()
+        front = null
         home = null
         troubleView = null
         troubleShown = null
@@ -305,32 +220,54 @@ class MainActivity : Activity() {
     }
 
     /** Put the current tab on the stage. */
-    fun attach() {
+    override fun attach() {
         val t = tabs.current ?: return
         if ((look.bar != Look(isDark, t.hidden, store.accent).bar)) return repaint()
         closeFinder()
-        if (t.home) {
-            stage.removeAllViews()
-            home = HomeView(this, t).also { stage.addView(it, FILL, FILL) }
-        } else {
-            home = null
-            val w = t.web
-            if (w == null || w.parent !== stage) {
-                stage.removeAllViews()
-                if (w != null) {
-                    (w.parent as? ViewGroup)?.removeView(w)
-                    stage.addView(w, FILL, FILL)
-                }
-                troubleView = null
-                troubleShown = null
-            }
+        home = if (t.home) HomeView(this, t) else null
+        val v = home ?: t.web
+        if (v == null || stage.childCount == 0 || v !== front) {
+            // A video in full screen would lie over the other tab.
+            if (full != null) fullScreen(null, null)
+            troubleView?.let { stage.removeView(it) }
+            troubleView = null
+            troubleShown = null
+            stand(v)
         }
         // Private pages stay out of screenshots and the list of recent apps.
         if (t.hidden) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         refresh()
     }
 
-    private var shown = listOf<Any?>()
+    private var front: View? = null
+
+    /** One view on the stage. Pages that play stay under it, because the engine stops the video of a page that is in no window. */
+    private fun stand(v: View?) {
+        front = v
+        val under = tabs.all.filter { it.web != null && it.web !== v && app.player.holds(it) }.map { it.web!! }
+        for (i in stage.childCount - 1 downTo 0) stage.getChildAt(i).let { if (it !== v && it !== troubleView && it !in under) stage.removeViewAt(i) }
+        under.forEach { carry(it) }
+        if (v == null) return
+        v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (v.parent !== stage) {
+            (v.parent as? ViewGroup)?.removeView(v)
+            stage.addView(v, FILL, FILL)
+        } else v.bringToFront()
+        troubleView?.bringToFront()
+    }
+
+    /** Puts a page that plays, or is about to, under the one that is seen. */
+    fun carry(w: View) {
+        if (w === front) return
+        w.clearFocus()
+        w.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (w.parent == null) stage.addView(w, 0, FrameLayout.LayoutParams(FILL, FILL))
+    }
+
+    /** Pages that no longer play leave the stage. */
+    fun tidy() { if (front != null) stand(front) }
+
+    private var drawn = listOf<Any?>()
 
     /** How the bars look in the moment before the first tab is there. */
     private fun blank() {
@@ -342,7 +279,7 @@ class MainActivity : Activity() {
         forward.alpha = 0.35f
     }
 
-    fun refresh() {
+    override fun refresh() {
         val t = tabs.current ?: return blank()
         if (t.trouble !== troubleShown) {
             troubleView?.let { stage.removeView(it) }
@@ -353,8 +290,8 @@ class MainActivity : Activity() {
         line.visibility = if (t.progress < 100 && !t.home) View.VISIBLE else View.INVISIBLE
         val busy = t.progress < 100 && !t.home
         val now = listOf(t, t.url, busy, tabs.all.size, t.web?.canGoBack(), t.web?.canGoForward(), t.parent, t.trouble, app.names.broken, store.dnsName, look, t.ends > 0)
-        if (now == shown) return
-        shown = now
+        if (now == drawn) return
+        drawn = now
         val px = dp(18)
         lock.setImageDrawable(when {
             t.home -> Icon(Icons.SEARCH, look.dim, px)
@@ -375,6 +312,9 @@ class MainActivity : Activity() {
         backward.alpha = if (canBack(t)) 1f else 0.35f
         forward.alpha = if (t.web?.canGoForward() == true) 1f else 0.35f
     }
+
+    /** The icon of a bookmark has become better. */
+    fun marksSeen() { home?.measured(); remake("bookmarks") }
 
     fun remake(name: String) = panels.lastOrNull()?.takeIf { it.name == name }?.remake?.invoke()
 
@@ -403,7 +343,10 @@ class MainActivity : Activity() {
         tabs.current?.let { tabs.go(it, url) }
     }
 
-    fun reload(t: Tab) {
+    override fun giveUp(t: Tab) { if (!goBack()) tabs.go(t, "") }
+    override fun showDownloads() = downloads()
+
+    override fun reload(t: Tab) {
         t.trouble = null
         t.reader = false
         val w = t.web ?: return tabs.go(t, t.url)
@@ -437,83 +380,6 @@ class MainActivity : Activity() {
 
     // ---- pages of our own ----
 
-    /** Put a page over the tab. One with the same name is replaced. */
-    fun push(name: String, view: View, remake: (() -> Unit)? = null, closed: () -> Unit = {}) {
-        val old = panels.indexOfFirst { it.name == name }
-        if (old >= 0) root.removeView(panels.removeAt(old).view)
-        view.isClickable = true
-        room(view)
-        panels.add(Panel(view, name, remake, closed))
-        root.addView(view, FILL, FILL)
-        frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    }
-
-    fun closePanel() {
-        val p = panels.removeLastOrNull() ?: return
-        root.removeView(p.view)
-        hideKeys(p.view)
-        if (panels.isEmpty()) frame.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        p.closed()
-    }
-
-    fun closePanels() { while (panels.isNotEmpty()) closePanel() }
-
-    fun showKeys(e: EditText) {
-        e.requestFocus()
-        e.postDelayed({ getSystemService(InputMethodManager::class.java).showSoftInput(e, InputMethodManager.SHOW_IMPLICIT) }, 80)
-    }
-
-    fun hideKeys(v: View) = getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(v.windowToken ?: root.windowToken, 0)
-
-    /** A sheet that rises from the bottom. A touch beside it closes it. */
-    fun sheet(title: String?, fill: LinearLayout.() -> Unit) {
-        val body = column().apply { pad(8, 12) }
-        title?.let { body.addView(label(it, 16f, look.text, true, 2).apply { pad(14, 8) }) }
-        body.fill()
-        val scroll = android.widget.ScrollView(this).apply {
-            addView(body)
-            background = shape(look.page, 0f).apply { cornerRadii = floatArrayOf(1f, 1f, 1f, 1f, 0f, 0f, 0f, 0f).map { it * dp(22) }.toFloatArray() }
-            isClickable = true
-            clipToOutline = true
-            tag = "sheet"
-        }
-        val dim = object : FrameLayout(this) {
-            override fun onMeasure(w: Int, h: Int) {
-                (scroll.layoutParams as LayoutParams).width = minOf(MeasureSpec.getSize(w), dp(560))
-                super.onMeasure(w, h)
-            }
-        }.apply {
-            setBackgroundColor(0x88000000.toInt())
-            clipToPadding = false
-            addView(scroll, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(48) })
-        }
-        push("sheet", dim)
-        dim.setOnClickListener { closePanel() }
-        scroll.translationY = dp(240).toFloat()
-        scroll.animate().translationY(0f).setDuration(160).start()
-    }
-
-    fun LinearLayout.item(icon: String, text: String, note: String? = null, on: Boolean = false, click: () -> Unit) {
-        val words = column(label(text, 16f, look.text))
-        note?.let { words.addView(label(it, 13f, look.dim, lines = 2)) }
-        val r = row(ImageView(context).apply { setImageDrawable(Icon(icon, look.accent, dp(22))); scaleType = ImageView.ScaleType.CENTER }.at(40, 40), words.at(0, WRAP, 1f, left = 8))
-        if (on) r.addView(ImageView(context).apply { setImageDrawable(Icon(Icons.CHECK, look.accent, dp(22))); scaleType = ImageView.ScaleType.CENTER }.at(40, 40))
-        r.pad(8, 5)
-        r.minimumHeight = dp(52)
-        r.pressable(look, Color.TRANSPARENT, 12)
-        r.setOnClickListener { closePanel(); click() }
-        addView(r, FILL, WRAP)
-    }
-
-    fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
-
-    fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("address", text))
-        if (Build.VERSION.SDK_INT < 33) toast("Copied")
-    }
-
-    fun share(text: String, title: String = "") = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, title), null))
-
     // ---- menus ----
 
     private fun menu() {
@@ -531,7 +397,7 @@ class MainActivity : Activity() {
                     c.setOnClickListener { closePanel(); click() }
                     quick.addView(c.at(0, WRAP, 1f, left = 4, right = 4, bottom = 6))
                 }
-                quick(if (marked) Icons.STAR_FULL else Icons.STAR, if (marked) "Saved" else "Bookmark") { toast(if (store.toggleMark(t.url, t.title)) "Bookmark added" else "Bookmark removed") }
+                quick(if (marked) Icons.STAR_FULL else Icons.STAR, if (marked) "Saved" else "Bookmark") { if (store.toggleMark(t.url, t.title)) { toast("Bookmark added"); tabs.better(t) } else toast("Bookmark removed") }
                 quick(Icons.SHARE, "Share") { share(t.url, t.title) }
                 quick(Icons.SEARCH, "Find") { find() }
                 quick(Icons.BOOK, if (t.reader) "Page" else "Reader") { reader(t) }
@@ -544,6 +410,7 @@ class MainActivity : Activity() {
             item(Icons.DOWNLOAD, "Downloads", app.downloads.running.size.takeIf { it > 0 }?.let { "$it in progress" }) { downloads() }
             if (site) {
                 item(Icons.DESK, "Desktop site", on = t.desktop) { tabs.setDesktop(t, !t.desktop) }
+                if (isWeb(t.url) && !t.hidden && t.trouble == null) item(Icons.INSTALL, "Install app", "Put this site on your Home screen") { install(t) }
                 item(Icons.HOME, "Use this page as home") { store.homeUrl = t.url; store.homeSite = true; toast("The Home button opens this page now") }
                 if (store.block) item(Icons.SHIELD, "${t.blocked.get()} blocked on this page", "Ads and trackers") { settings("Privacy") }
             }
@@ -552,7 +419,7 @@ class MainActivity : Activity() {
     }
 
     fun addHidden(kind: Kind) {
-        if (tabs.canHide) { closePanels(); tabs.add("", kind) } else updateEngine("Not possible yet", "Private tabs need a newer web engine.")
+        if (tabs.canHide) { closePanels(); tabs.add("", kind) } else noHidden()
     }
 
     private fun newTabSheet() = sheet("New tab") {
@@ -573,66 +440,9 @@ class MainActivity : Activity() {
         }
     }
 
-    fun dnsSheet() = sheet("Choose your DNS") {
-        addView(label("It turns site names into addresses, for Blinkr only. Pages reload when you change it.", 14f, look.dim, lines = 3).apply { pad(14, 0) })
-        addView(servers { closePanel() }.at(FILL, WRAP, left = 6, right = 6, top = 8))
-    }
-
-    /** Use another DNS service. */
-    fun useDns(name: String, own: String = store.dnsOwn) {
-        if (name == store.dnsName && own == store.dnsOwn) return
-        store.dnsName = name
-        store.dnsOwn = own
-        app.applyDns {
-            tabs.all.filter { it !== tabs.current }.forEach { tabs.sleep(it) }
-            tabs.current?.let { if (!it.home && it.web != null) reload(it) }
-            refresh()
-        }
-    }
-
     private fun reader(t: Tab) {
         val js = assets.open("reader.js").bufferedReader().readText().replace("DARK", look.dark.toString())
         t.web?.evaluateJavascript(js) { t.reader = it == "\"on\"" }
-    }
-
-    /** A long press on a link or a picture. */
-    fun held(t: Tab, w: WebView): Boolean {
-        val hit = w.hitTestResult
-        val at = hit.extra ?: return false
-        when (hit.type) {
-            WebView.HitTestResult.SRC_ANCHOR_TYPE -> linkSheet(t, at, null)
-            WebView.HitTestResult.IMAGE_TYPE -> linkSheet(t, null, at)
-            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> w.requestFocusNodeHref(Handler(Looper.getMainLooper()) { m -> linkSheet(t, m.data.getString("url"), at); true }.obtainMessage())
-            else -> return false
-        }
-        return true
-    }
-
-    private fun linkSheet(t: Tab, link: String?, picture: String?) = sheet(link ?: picture) {
-        if (isWeb(link)) {
-            item(Icons.PLUS, "Open in a new tab") { tabs.add(link!!, t.kind, show = false, parent = t).also { if (t.kind == Kind.BLINK) it.ends = t.ends }; toast("Opened in the background") }
-            if (!t.hidden) item(Icons.TIMER, "Open in a Blink tab") { if (tabs.canHide) tabs.add(link!!, Kind.BLINK, parent = t) else addHidden(Kind.BLINK) }
-            item(Icons.DOWNLOAD, "Download link") { tabs.download(t, link!!, t.web?.settings?.userAgentString.orEmpty(), null, "") }
-            item(Icons.TABS, "Copy link") { copy(link!!) }
-            item(Icons.SHARE, "Share link") { share(link!!) }
-        }
-        if (picture != null) {
-            if (isWeb(picture)) item(Icons.PICTURE, "Open picture") { tabs.add(picture, t.kind, parent = t) }
-            item(Icons.DOWNLOAD, "Save picture") { tabs.download(t, picture, t.web?.settings?.userAgentString.orEmpty(), null, if (picture.startsWith("data:")) "" else "image/jpeg") }
-        }
-    }
-
-    /** A link to another app. The person decides. */
-    fun leave(t: Tab, url: String) {
-        val i = outside(url) ?: return
-        val instead = i.getStringExtra("browser_fallback_url")?.takeIf { isWeb(it) }
-        i.removeExtra("browser_fallback_url")
-        val who = packageManager.resolveActivity(i, 0)?.takeIf { it.activityInfo.packageName != "android" }?.loadLabel(packageManager)
-        AlertDialog.Builder(this).setTitle(if (who != null) "Open in $who?" else "Open another app?").setMessage("${hostOf(t.url).ifEmpty { "This page" }} wants to leave Blinkr.")
-            .setNegativeButton("Stay") { _, _ -> instead?.let { tabs.go(t, it) } }
-            .setPositiveButton("Open") { _, _ ->
-                try { startActivity(i) } catch (_: Exception) { instead?.let { tabs.go(t, it) } ?: toast("No app can open this") }
-            }.show()
     }
 
     // ---- the address box ----
@@ -733,7 +543,7 @@ class MainActivity : Activity() {
         showKeys(field)
     }
 
-    fun found(at: Int, of: Int) { foundText?.text = if (of == 0) "None" else "$at of $of" }
+    override fun found(at: Int, of: Int) { foundText?.text = if (of == 0) "None" else "$at of $of" }
 
     private fun closeFinder() {
         val f = finder ?: return
@@ -745,196 +555,48 @@ class MainActivity : Activity() {
         fit()
     }
 
-    // ---- when a page does not open ----
-
-    private fun trouble(t: Tab, x: Trouble) = column(
-        ImageView(this).apply { setImageDrawable(Icon(if (x.proceed != null) Icons.OPEN else Icons.GLOBE, look.dim, dp(56))) }.at(56, 56),
-        label(x.head, 21f, look.text, true, 0).apply { gravity = Gravity.CENTER }.at(WRAP, WRAP, top = 16),
-        label(x.body, 15f, look.dim, lines = 0).apply { gravity = Gravity.CENTER }.at(WRAP, WRAP, top = 10, bottom = 20),
-        when {
-            x.proceed != null -> pill(look, "Go back", true) { t.trouble = null; if (!goBack()) tabs.go(t, "") }
-            else -> pill(look, "Try again", true) { reload(t) }
-        }.at(WRAP, WRAP),
-        when {
-            x.proceed != null -> pill(look, "Open it anyway") { tabs.trust(x.proceed); reload(t) }.at(WRAP, WRAP, top = 10)
-            x.dns -> pill(look, "Change DNS") { dnsSheet() }.at(WRAP, WRAP, top = 10)
-            else -> View(this).at(1, 1)
-        },
-    ).apply {
-        gravity = Gravity.CENTER
-        pad(28, 20)
-        setBackgroundColor(look.page)
-        isClickable = true
-    }
-
-    // ---- full screen and picture-in-picture ----
-
-    fun fullScreen(view: View?, done: WebChromeClient.CustomViewCallback?) {
-        full?.let { root.removeView(it) }
-        if (view == null) {
-            val d = fullDone
-            full = null
-            fullDone = null
-            d?.onCustomViewHidden()
-        } else {
-            full = view
-            fullDone = done
-            view.setBackgroundColor(Color.BLACK)
-            root.addView(view, FILL, FILL)
-        }
-        bars(view == null)
-        if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(pip().setAutoEnterEnabled(view != null).build()) }
-        fit()
-    }
-
-    private fun pip() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-
-    private fun bars(show: Boolean) {
-        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.apply {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (show) show(WindowInsets.Type.systemBars()) else hide(WindowInsets.Type.systemBars())
-        } else if (show) paint() else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        }
-        if (show) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
-    /** Leaving Blinkr during a full-screen video keeps it playing in a small window. */
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (full != null && Build.VERSION.SDK_INT < 31) runCatching { enterPictureInPictureMode(pip().build()) }
-    }
-
-    // ---- finished downloads ----
-
-    private fun showCard(got: Got) {
-        card?.let { root.removeView(it) }
-        val c = column(
-            row(ImageView(this).apply { setImageDrawable(Icon(Icons.CHECK, look.accent, dp(24))) }.at(24, 24, right = 12),
-                column(label("Download complete", 15f, look.text, true), label("${got.name}, ${Downloads.size(got.bytes)}", 13f, look.dim)).at(0, WRAP, 1f),
-                iconButton(look, Icons.CLOSE, "Close", look.dim) { hideCard() }.at(40, 40)),
-            row(pill(look, "Open", true) { hideCard(); view(got) }.at(0, WRAP, 1f, right = 8), pill(look, "All downloads") { hideCard(); downloads() }.at(0, WRAP, 1f)).at(FILL, WRAP, top = 8),
-        ).apply {
-            pad(16, 12)
-            background = shape(look.page, dp(18).toFloat(), look.line, dp(1))
-            elevation = dp(10).toFloat()
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        card = c
-        root.addView(c, FrameLayout.LayoutParams(minOf(root.width - dp(24), dp(420)), WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = edges.bottom + dp(60) })
-        ObjectAnimator.ofFloat(c, View.TRANSLATION_Y, dp(80).toFloat(), 0f).setDuration(180).start()
-        main.removeCallbacks(cardEnd)
-        main.postDelayed(cardEnd, 7000)
-    }
-
-    private val cardEnd = Runnable { hideCard() }
-    private fun hideCard() {
-        card?.let { root.removeView(it) }
-        card = null
-    }
-
-    fun view(got: Got) {
-        // Android lets only file managers and stores install apps, so an app file is shown there.
-        val i = if (got.name.endsWith(".apk", true)) Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS) else Downloads.viewer(got)
-        try { startActivity(i) } catch (_: ActivityNotFoundException) { toast("No app on this phone can open this file. It is in Downloads") } catch (_: SecurityException) { toast("The file is no longer there") }
-    }
-
-    // ---- questions from pages ----
-
-    private var asked = 10
-    private val waiting = HashMap<Int, (Boolean) -> Unit>()
-    private val files = HashMap<Int, ValueCallback<Array<Uri>>>()
-
-    /** Ask Android for permissions, then go on. */
-    private fun allow(list: List<String>, then: (Boolean) -> Unit) {
-        val need = list.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (need.isEmpty()) return then(true)
-        waiting[++asked] = then
-        requestPermissions(need.toTypedArray(), asked)
-    }
-
-    override fun onRequestPermissionsResult(code: Int, names: Array<String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, names, results)
-        waiting.remove(code)?.invoke(results.isNotEmpty() && results.any { it == PackageManager.PERMISSION_GRANTED })
-    }
-
-    /** Once, with the first download. Without it the card in the app still tells. */
-    fun askForNotes() {
-        if (Build.VERSION.SDK_INT >= 33 && !askedNotes) {
-            askedNotes = true
-            allow(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}
-        }
-    }
-
-    private fun ask(title: String, yes: () -> Unit, no: () -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setPositiveButton("Allow") { _, _ -> yes() }.setNegativeButton("Block") { _, _ -> no() }.setOnCancelListener { no() }.show()
-    }
-
-    fun askPermission(r: PermissionRequest) {
-        val wants = r.resources.mapNotNull { x ->
-            when (x) {
-                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Triple(x, "camera", Manifest.permission.CAMERA)
-                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Triple(x, "microphone", Manifest.permission.RECORD_AUDIO)
-                PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> Triple(x, "player for protected video", "")
-                else -> null
-            }
-        }
-        if (wants.isEmpty() || r.origin.scheme != "https" && r.origin.host != "localhost") return r.deny()
-        ask("Let ${r.origin.host} use your ${wants.joinToString(" and ") { it.second }}?", {
-            allow(wants.map { it.third }.filter { it.isNotEmpty() }) {
-                val ok = wants.filter { w -> w.third.isEmpty() || checkSelfPermission(w.third) == PackageManager.PERMISSION_GRANTED }.map { it.first }
-                if (ok.isEmpty()) r.deny() else r.grant(ok.toTypedArray())
-            }
-        }, { r.deny() })
-    }
-
-    fun askPlace(origin: String, back: GeolocationPermissions.Callback) = ask("Let ${hostOf(origin)} know where you are?", {
-        allow(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { back.invoke(origin, it, false) }
-    }, { back.invoke(origin, false, false) })
-
-    fun askSignIn(host: String, no: () -> Unit, yes: (String, String) -> Unit) {
-        val name = EditText(this).apply { hint = "User name"; isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD }
-        val word = EditText(this).apply { hint = "Password"; isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        AlertDialog.Builder(this).setTitle("Sign in to $host").setView(column(name.at(FILL, WRAP), word.at(FILL, WRAP)).apply { pad(22, 8) })
-            .setPositiveButton("Sign in") { _, _ -> yes(name.text.toString(), word.text.toString()) }.setNegativeButton("Cancel") { _, _ -> no() }.setOnCancelListener { no() }.show().setCanceledOnTouchOutside(false)
-    }
-
-    fun pickFiles(p: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>) {
-        val code = ++asked
-        files[code] = done
-        val i = p.createIntent().apply {
-            if (p.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            val kinds = p.acceptTypes.filter { it.contains('/') }
-            if (kinds.size > 1) { type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, kinds.toTypedArray()) } else if (kinds.isEmpty()) type = "*/*"
-        }
-        try { startActivityForResult(i, code) } catch (_: ActivityNotFoundException) { files.remove(code); done.onReceiveValue(null) }
-    }
+    // ---- default browser ----
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
-        if (code == ROLE) return remake("settings") ?: Unit
-        val done = files.remove(code) ?: return
-        val many = data?.clipData
-        done.onReceiveValue(if (result != RESULT_OK) null else if (many != null) Array(many.itemCount) { many.getItemAt(it).uri } else data?.data?.let { arrayOf(it) })
+        if (code != ROLE) return
+        remake("settings")
+        if (result == RESULT_OK && isDefault) toast("Blinkr is your default browser")
+        // Android gives no answer but "no" after a person has said so twice. Its own list still works.
+        else if (System.currentTimeMillis() - roleAt < 500) runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
 
-    // ---- default browser ----
+    private var roleAt = 0L
+
+    /** At the first start, and once more after a week. The setting is always there. */
+    fun askDefault() {
+        val now = System.currentTimeMillis()
+        if (isDefault || store.asked >= 2 || store.asked == 1 && now - store.askedAt < 7 * 24 * 3600_000L || !getSystemService(RoleManager::class.java).isRoleAvailable(RoleManager.ROLE_BROWSER)) return
+        store.asked++
+        store.askedAt = now
+        sheet("Make Blinkr your default browser?") {
+            addView(label("Links from your messages, mail and other apps then open in Blinkr, with its ad skipping and your DNS choice. You can change it at any time in Settings.", 14f, look.dim, lines = 0).apply { pad(14, 0) })
+            addView(row(pill(look, "Set as default", true) { closePanel(); makeDefault() }.at(0, WRAP, 1f, right = 8), pill(look, "Not now") { closePanel() }.at(0, WRAP, 1f)).apply { pad(14, 14) }, FILL, WRAP)
+        }
+    }
 
     val isDefault get() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_BROWSER)
 
     fun makeDefault() {
         val roles = getSystemService(RoleManager::class.java)
+        roleAt = System.currentTimeMillis()
         if (!isDefault && roles.isRoleAvailable(RoleManager.ROLE_BROWSER)) startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_BROWSER), ROLE)
         else runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
     }
 
     companion object {
+        /** Marks the address of a shortcut on the Home screen. */
+        const val KEPT = "kept"
         const val DOWNLOADS = "io.github.yovaraj_collab.blinkr.DOWNLOADS"
+        /** Shows the page that plays. */
+        const val PLAYING = "io.github.yovaraj_collab.blinkr.PLAYING"
         private const val ROLE = 5
         private var started = false
-        private var askedNotes = false
     }
 }

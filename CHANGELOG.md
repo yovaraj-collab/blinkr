@@ -1,5 +1,28 @@
 # Change log
 
+## Blinkr 0.6.5 for Android
+
+- Plays on in the background: music and the sound of videos go on when you leave Blinkr, use another tab or turn the screen off
+- Controls in the notification, on the lock screen and on headphones: pause, play, next, a bar to move in the song, and Close
+- Works with Android Auto: see what is playing on the car screen, and pause, play or skip there. For an app from outside the Play Store, turn on "Unknown sources" in Android Auto's developer settings first
+- Asks once whether Blinkr should be your default browser. "Not now" is fine, it asks only one more time
+- Installed sites, shortcuts and bookmarks now show the site's own icon. Before, many sites got only a letter, among them those that do not state how large their icon is
+- Bookmark tiles show larger and sharper icons
+- Clearing the history also clears the icons of the sites in it
+- Background play can be turned off in Settings, under Music and videos. Pages then go quiet when you leave Blinkr. Private tabs never show in the notification what they play
+- Fixes a link from another app that stayed hidden behind a video in full screen
+
+## Blinkr 0.6.4 for Android
+
+- Install any site as an app: Menu, then "Install app", puts it on your Home screen with its own name and icon
+- An installed site opens in its own window without the address box, in the site's colours, and has its own card in the list of recent apps
+- Ad skipping, your DNS choice, sign-ins and downloads work there as in the browser
+- When an installed site leads to another site, a bar on top shows where you are, with a button that takes you back
+- Pull down to reload in an installed site
+- "Add shortcut" puts a page on the Home screen that opens in a normal tab
+- Safer downloads: when a site sends a download on to another site, your sign-in cookies no longer go along
+- Fixes a wallpaper that was sometimes drawn again at every start, which made the start slower
+
 ## Blinkr 0.6.3 for Linux
 
 - First Linux version, for 64-bit PCs with Ubuntu 22.04, Debian 12, Mint 21 or newer, and similar systems

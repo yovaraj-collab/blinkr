@@ -5,6 +5,8 @@ The Android version of [Blinkr](https://yova.gamer.gd/blinkr), a small browser b
 - Skips YouTube ads, without the wait YouTube puts in their place (`core/src/start.js`), and blocks ads and trackers with the engine that Brave uses (`adblock`), on by default
 - Lets you choose who looks up site addresses: 14 encrypted DNS services, your own server, or the phone's setting
 - Downloads a file over three connections when the site allows it, and tells you when it is ready
+- Plays on in the background: music and the sound of videos go on when you leave Blinkr or turn the screen off, with controls in the notification, on the lock screen and in Android Auto
+- Installs a site as an app: its own name and icon on the Home screen, and a window without the address box
 - Private tabs, and Blink tabs that close themselves
 - Reader mode, find in page, desktop site, bookmarks, history, wallpapers and themes
 
@@ -18,6 +20,12 @@ Pages are shown by Android System WebView, which every phone already has. That i
 | App | `app/src/main/java/` | Tabs, pages, DNS, downloads, settings. Kotlin, with no interface library |
 
 DNS works through a small proxy inside the app, on 127.0.0.1. It looks names up over HTTPS with the service you chose and passes the traffic on. Encrypted pages stay encrypted on the way through. With "System" the proxy is off.
+
+An installed site is a pinned shortcut that opens `SiteActivity`. Everything it needs to know, from the site's web app manifest, travels in the shortcut (`Sites.kt`). Launchers may draw a small Blinkr mark on the icon.
+
+Background play has three parts. `assets/sound.js` runs in every page and tells the app what plays. `Root` in `Shell.kt` does not pass on that the window is gone while something plays, so neither the web engine nor the site stops it. `Play.kt` holds the media session, the notification and the service that keeps the app alive, and answers Android Auto. Only Android, Google's car and watch apps, and apps signed with the same key get an answer.
+
+Android Auto shows media apps from outside the Play Store only when "Unknown sources" is on in its developer settings: in the Android Auto settings, tap "Version", then tap "Version and permission info" ten times, then open the menu at the top and choose "Developer settings".
 
 ## Build it
 
