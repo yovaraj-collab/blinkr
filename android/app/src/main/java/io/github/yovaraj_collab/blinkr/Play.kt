@@ -78,8 +78,8 @@ class Player(private val app: App) {
                 override fun onSkipToNext() = say("next")
                 override fun onSkipToPrevious() = say("prev")
                 override fun onSeekTo(pos: Long) = say("seek\n${pos / 1000.0}")
-                override fun onPlayFromMediaId(id: String, extras: Bundle?) { tabs.every().firstOrNull { it.id.toString() == id }?.let { t -> if (t !== now) { pause(); now = t; publish() }; play() } ?: publish() }
-                override fun onPlayFromSearch(query: String?, extras: Bundle?) = play()
+                override fun onPlayFromMediaId(id: String, extras: Bundle?) = tabs.every().firstOrNull { it.id.toString() == id }?.let { play(it) } ?: publish()
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) = find(query.orEmpty())?.let { play(it) } ?: play()
                 override fun onCustomAction(action: String, extras: Bundle?) { if (action == CLOSE) close() }
             }, main)
             setPlaybackState(state(null))
@@ -138,6 +138,20 @@ class Player(private val app: App) {
 
     private fun quiet(t: Tab) = t.sounds.values.forEach { if (it.on) it.tell("pause") }
     fun pause() = tabs.every().forEach { quiet(it) }
+
+    private fun play(t: Tab) {
+        if (t !== now) { pause(); now = t; publish() }
+        play()
+    }
+
+    /** The page that somebody asks for in the car, by the words of its title, artist, album or site. */
+    private fun find(query: String): Tab? {
+        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }
+        return open().map { t -> t to words(t).let { (title, artist) -> "$title $artist ${t.sound?.album.orEmpty().takeIf { !t.hidden }.orEmpty()}".lowercase() }.let { s -> words.count { it in s } } }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+    }
+
+    /** The pages that have played something, the latest one first. */
+    private fun open() = tabs.every().filter { it.sound != null }.sortedByDescending { it === now }
 
     fun play() {
         val t = now?.takeIf { it.sound != null } ?: return publish()
@@ -250,12 +264,12 @@ class Player(private val app: App) {
 
     private fun state(s: Sound?): PlaybackState {
         val b = PlaybackState.Builder()
-        if (s == null) return b.setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID).apply {
+        if (s == null) return b.setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH).apply {
             // The words are for the screen of the car.
             if (tabs.every().any { it.sound != null }) setState(PlaybackState.STATE_NONE, 0, 0f)
             else setState(PlaybackState.STATE_ERROR, 0, 0f).setErrorMessage("Start a song or a video in Blinkr on your phone")
         }.build()
-        var can = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+        var can = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
         if (s.next) can = can or PlaybackState.ACTION_SKIP_TO_NEXT
         if (s.prev) can = can or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         if (s.length > 0) can = can or PlaybackState.ACTION_SEEK_TO
@@ -322,7 +336,7 @@ class Player(private val app: App) {
     fun act(what: String) = when (what) { "play" -> play(); "pause" -> pause(); CLOSE -> close(); "next", "prev" -> say(what); else -> {} }
 
     /** What the car can choose from: the pages that have played something. */
-    fun list(): List<MediaBrowser.MediaItem> = if (!app.store.back) emptyList() else tabs.every().filter { it.sound != null }.sortedByDescending { it === now }.map { t ->
+    fun list(): List<MediaBrowser.MediaItem> = if (!app.store.back) emptyList() else open().map { t ->
         val (title, artist) = words(t)
         val icon = if (t === now) art.second else null
         MediaBrowser.MediaItem(MediaDescription.Builder().setMediaId(t.id.toString()).setTitle(title).setSubtitle(artist).setIconBitmap(icon?.let { Bitmap.createScaledBitmap(it, 160, 160 * it.height / it.width, true) }).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE)

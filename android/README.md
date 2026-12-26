@@ -25,6 +25,8 @@ An installed site is a pinned shortcut that opens `SiteActivity`. Everything it 
 
 Background play has three parts. `assets/sound.js` runs in every page and tells the app what plays. `Root` in `Shell.kt` does not pass on that the window is gone while something plays, so neither the web engine nor the site stops it. `Play.kt` holds the media session, the notification and the service that keeps the app alive, and answers Android Auto. Only Android, Google's car and watch apps, and apps signed with the same key get an answer.
 
+Room for the system bars and the keyboard is kept free by the window itself, and `Root` in `Shell.kt` takes it out of what the web engine hears. Android System WebView 144 and newer passes that room on to pages, which would otherwise leave it free a second time.
+
 Android Auto shows media apps from outside the Play Store only when "Unknown sources" is on in its developer settings: in the Android Auto settings, tap "Version", then tap "Version and permission info" ten times, then open the menu at the top and choose "Developer settings".
 
 ## Build it
@@ -45,6 +47,16 @@ gradle :app:assembleRelease
 ```
 
 The APK is in `app/build/outputs/apk/release/`.
+
+For Google Play, make an app bundle instead. It also holds the library for Chromebooks, so add that target first:
+
+```
+rustup target add x86_64-linux-android
+./build-core.sh arm64-v8a armeabi-v7a x86_64
+gradle :app:bundleRelease
+```
+
+The bundle is in `app/build/outputs/bundle/release/`. Google Play refuses a `versionCode` that it has seen before.
 
 To sign it, put `key.properties` and the key file beside this README before the last step:
 

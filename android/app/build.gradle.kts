@@ -8,6 +8,10 @@ plugins {
 // The signing key is not part of the source. Without key.properties the release is built unsigned.
 val key = Properties().apply { rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
+// Google Play takes an app bundle (gradle :app:bundleRelease) and sends each device only the parts it needs. So the bundle can also
+// carry the library for Chromebooks, and nothing in it has to be compressed.
+val forPlay = gradle.startParameter.taskNames.any { "bundle" in it.lowercase() }
+
 android {
     namespace = "io.github.yovaraj_collab.blinkr"
     compileSdk = 36
@@ -17,9 +21,9 @@ android {
         applicationId = "io.github.yovaraj_collab.blinkr"
         minSdk = 29 // Android 10
         targetSdk = 36
-        versionCode = 605
-        versionName = "0.6.5"
-        ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(',') }
+        versionCode = 607
+        versionName = "0.6.6"
+        ndk { abiFilters += (findProperty("abis") as String? ?: if (forPlay) "arm64-v8a,armeabi-v7a,x86_64" else "arm64-v8a,armeabi-v7a").split(',') }
     }
     buildFeatures { buildConfig = true }
     signingConfigs {
@@ -44,7 +48,7 @@ android {
     }
     // The Rust library is compressed in the APK, which keeps the download small.
     packaging {
-        jniLibs.useLegacyPackaging = true
+        jniLibs.useLegacyPackaging = !forPlay
         resources.excludes += listOf("okhttp3/internal/publicsuffix/*", "META-INF/**", "kotlin/**", "DebugProbesKt.bin")
     }
     androidResources { localeFilters += "en" }

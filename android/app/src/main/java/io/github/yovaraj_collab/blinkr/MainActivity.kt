@@ -90,7 +90,7 @@ class MainActivity : Shell() {
         val v = engineVersion()
         if (store.toldOld == v) return
         store.toldOld = v
-        updateEngine("Please update the web engine", "This phone's web engine is version ${v.substringBefore('.')}, which is too old for skipping YouTube ads and for private tabs. The rest of Blinkr works.")
+        updateEngine("Please update the web engine", "This phone's web engine is version ${v.substringBefore('.')}, which is too old for skipping ads and for private tabs. The rest of Blinkr works.")
     }
 
     private fun engineVersion() = runCatching { WebViewCompat.getCurrentWebViewPackage(this)?.versionName }.getOrNull().orEmpty().ifEmpty { "unknown" }
@@ -195,8 +195,10 @@ class MainActivity : Shell() {
         paint(!look.dark)
     }
 
+    override fun margins(): Insets = if (full != null) Insets.NONE else edges
+
     override fun fit() {
-        val e = if (full != null) Insets.NONE else edges
+        val e = margins()
         frame.setPadding(e.left, e.top, e.right, e.bottom)
         panels.forEach { room(it.view) }
         bottom.visibility = if (typing || finder != null) View.GONE else View.VISIBLE

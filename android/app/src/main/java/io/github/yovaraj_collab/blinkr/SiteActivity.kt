@@ -141,8 +141,10 @@ class SiteActivity : Shell() {
         if (wide) bars(false)
     }
 
+    override fun margins(): Insets = if (full != null) Insets.NONE else if (wide) Insets.of(0, 0, 0, if (typing) edges.bottom else 0) else edges
+
     override fun fit() {
-        val e = if (full != null) Insets.NONE else if (wide) Insets.of(0, 0, 0, if (typing) edges.bottom else 0) else edges
+        val e = margins()
         frame.setPadding(e.left, 0, e.right, 0)
         fun View.tall(px: Int) { if (layoutParams.height != px) { layoutParams.height = px; requestLayout() } }
         above.tall(e.top)

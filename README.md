@@ -5,7 +5,7 @@
 <p align="center">
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.2-win.zip">Windows</a></b> ·
   <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.3-linux-x86_64.tar.gz">Linux</a></b> ·
-  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk">Android</a></b> ·
+  <b><a href="https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.6.apk">Android</a></b> ·
   <a href="#portable-take-it-with-you">Portable</a> ·
   <a href="#fewer-ads">Fewer ads</a> ·
   <a href="#change-your-dns-from-the-toolbar">DNS</a> ·
@@ -73,10 +73,10 @@ in it, and it has no picture-in-picture or password saving. The complete source 
 | ![The list of DNS services on Android, with AdGuard selected](docs/android-dns.jpg) | ![The home page on Android with the Chola empire wallpaper](docs/android-chola.jpg) | ![The home page on Android with the Dusk wallpaper](docs/android-dusk.jpg) |
 | **DNS behind the shield** | **Chola empire** | **Dusk** |
 
-[Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk) is a 2.8 MB app for Android 10 and newer.
+[Blinkr for Android](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.6.apk) is a 2.8 MB app for Android 10 and newer.
 
 - **Skips ads on some sites**, so you get to the page or the video sooner.
-- **Music and videos play on** when you leave the app, with Android Auto for the car. New in 0.6.5, and shown below.
+- **Music and videos play on** when you leave the app, with Android Auto for the car. Shown below.
 - **The same 16 DNS options** for Blinkr only, all encrypted except System.
 - **Three connections per file** for big downloads, with a notification when they are ready.
 - **Any site as an app** on your Home screen, with the site's own icon.
@@ -262,7 +262,7 @@ To update, replace the file `blinkr` and keep the `Blinkr Data` folder.
 
 ### On Android
 
-1. On your phone, download [blinkr-0.6.5.apk](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.5.apk) and open the file.
+1. On your phone, download [blinkr-0.6.6.apk](https://github.com/yovaraj-collab/blinkr/releases/download/blinkr/blinkr-0.6.6.apk) and open the file.
 2. Android asks you to allow installs from your browser the first time. Allow it, then press **Install**.
 
 You need Android 10 or newer, on a phone or tablet with an ARM processor, which nearly all have. The app is not in the Play
@@ -272,7 +272,7 @@ ads and private tabs need a recent version.
 To update, install the new file over the old app. Your bookmarks, tabs and settings stay. The SHA-256 of this version is:
 
 ```text
-4db0878f633623ffb85acdfcbd998d1b498dec6a212cbcae4a9310f74ee88038
+174ff9bf98c062bb015d65ec8e7e1b511eb2da9cba5fe73dbd18f8b85d6c88c7
 ```
 
 ## How it fits in 3 MB

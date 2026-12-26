@@ -157,7 +157,7 @@ blocking, Blink tabs, wallpapers and keys are as described above, except for the
 
 ## Blinkr for Android
 
-A 2.7 MB app for phones and tablets with Android 10 or newer. Its source is in `android/`, with a README about how it is made
+A 2.8 MB app for phones and tablets with Android 10 or newer. Its source is in `android/`, with a README about how it is made
 and built.
 
 - **Install:** open the APK on the phone and allow installs from your browser when Android asks. Install a newer APK over the
@@ -166,7 +166,24 @@ and built.
   private tabs and the DNS choice need a recent version, and Blinkr says so once if yours is too old.
 - **DNS:** the shield beside the address box. The choices are the same as on Windows, and System follows Android.
 - **Tabs:** the number at the bottom right opens all tabs. New tab, Blink tab and Private are at the bottom of that page.
-- **Menu:** bookmark, share, find, reader mode, history, downloads, desktop site, home page and settings.
+- **Menu:** bookmark, share, find, reader mode, history, downloads, desktop site, install app, home page and settings.
+- **Background play:** music and the sound of videos go on when you leave Blinkr, use another tab or turn the screen off. The buttons are
+  in the notification, on the lock screen and on headphones. **Settings > Music and videos** turns it off, and pages then go quiet
+  when you leave Blinkr. Private tabs never show what they play. Some sites, YouTube among them, may work against background play.
+- **Android Auto** shows what is playing, with Pause, Play and Next on the car screen. Ask for music by voice, and the open
+  page that fits plays. The car gets no video. As Blinkr is not from the Play
+  Store, allow it once: in the Android Auto settings on the phone tap **Version**, then tap **Version and permission info** ten times,
+  open the menu at the top, choose **Developer settings** and turn on **Unknown sources**.
+- **Default browser:** Blinkr asks at the first start, and once more a week later if you say no. You can change it in Settings > General.
+- **Install app** puts the site you are on on your Home screen, with its own name and icon. It opens in a window of its own, without
+  the address box, and has its own card among the recent apps. Blocked ads, DNS, sign-ins and downloads work as in the browser. Pull
+  down to reload. When the site leads to another one, a bar on top shows the address, with a button that takes you back. **Add
+  shortcut** in the same place opens the page in a normal tab instead. To remove an installed site, remove its icon.
+  - Icons come from the site itself. A site without one gets its first letter.
+  - The Home screen may add a small Blinkr mark to the icon.
+  - Installed sites cannot send notifications, because Android System WebView has no support for that.
+  - If no icon appears, allow **Home screen shortcuts** for Blinkr in Android's settings. Some phones ask for that.
+  - Pulling down to reload needs a recent Android System WebView.
 - **YouTube:** ads are skipped on the phone site, and a video starts without the wait that YouTube sets for a blocked ad. If
   that wait comes back, press Update now in Settings > Privacy, and look for a new version of Blinkr.
 - **Data** is kept in the app's private storage and is not part of the Google backup. Uninstalling the app deletes it. Files you

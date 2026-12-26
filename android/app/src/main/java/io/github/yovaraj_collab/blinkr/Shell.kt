@@ -70,6 +70,8 @@ abstract class Shell : Activity() {
     abstract fun attach()
     /** Make room for the bars of Android and for the keyboard. */
     protected abstract fun fit()
+    /** The room that this window keeps free at its edges. */
+    abstract fun margins(): Insets
     protected abstract fun paint()
     abstract fun reload(t: Tab)
     /** Away from a page that is not to be opened. */
@@ -371,6 +373,7 @@ abstract class Shell : Activity() {
         if (view != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(pip().setAutoEnterEnabled(view != null).build()) }
         fit()
+        root.requestApplyInsets()
     }
 
     private fun pip() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
@@ -517,9 +520,13 @@ abstract class Shell : Activity() {
 open class Root(private val a: Shell) : FrameLayout(a) {
     private var held = false
 
+    /**
+     * What is behind the system bars and the keyboard is kept free here, so the web engine must not hear of them again. Since
+     * version 144 it tells pages about them, and a page then leaves the same room a second time.
+     */
     override fun onApplyWindowInsets(i: WindowInsets): WindowInsets {
         a.insets(i)
-        return i
+        return a.margins().let { i.inset(it.left, it.top, it.right, it.bottom) }
     }
 
     override fun dispatchWindowVisibilityChanged(v: Int) {

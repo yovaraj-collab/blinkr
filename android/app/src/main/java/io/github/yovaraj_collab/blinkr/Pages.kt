@@ -591,7 +591,7 @@ fun MainActivity.settings(at: String? = null, y: Int = -1, x: Int = 0) {
         put("Look up site addresses with", "${s.dns.name}. For Blinkr only, and encrypted unless you choose System. Pages reload when you change it", below = servers(again))
         head("Privacy")
         switch("Block ads and trackers", if (tabs.total.get() == 1) "1 request blocked since start" else "${tabs.total.get()} requests blocked since start", s.block) { s.block = it; tabs.settingsChanged() }
-        switch("Skip ads on YouTube", if (tabs.oldEngine) "Needs a newer web engine. Update Android System WebView in the Play Store" else "Pages that are open change when you reload them", s.youtube) { s.youtube = it; tabs.settingsChanged() }
+        switch("Skip ads on some popular sites", if (tabs.oldEngine) "Needs a newer web engine. Update Android System WebView in the Play Store" else "Pages that are open change when you reload them", s.youtube) { s.youtube = it; tabs.settingsChanged() }
         if (app.filters.busy) put("Ad filter lists", app.filters.note()) else button("Ad filter lists", app.filters.note(), "Update now") { app.filters.refresh(true) }
         pick("Blink tabs close after", "Private tabs that close themselves", listOf(5, 10, 30, 60).map { it to if (it == 60) "1 hour" else "$it min" }, s.blinkMin) { s.blinkMin = it }
         button("History", if (s.history.size == 1) "1 page kept on this phone" else "${s.history.size} pages kept on this phone", "Clear") { clearHistory(again) }
@@ -634,7 +634,7 @@ fun MainActivity.tour(step: Int = tourStep, y: Int = 0) {
     val (title, note) = when (step) {
         0 -> { rack.wallpaper(); rack.theme(); rack.mode(); "Welcome to Blinkr" to "Pick a look. You can change all of this later in Settings" }
         1 -> { body.addView(servers(again), FILL, WRAP); "Choose your DNS" to "It turns site names into addresses. The shield button at the top changes it any time" }
-        2 -> { rack.homePage(); rack.engine(); rack.switch("Skip ads on YouTube", "And block ads and trackers elsewhere", store.youtube) { store.youtube = it; tabs.settingsChanged() }; "Make it yours" to "How the browser starts and searches" }
+        2 -> { rack.homePage(); rack.engine(); rack.switch("Skip ads on some popular sites", "And block ads and trackers elsewhere", store.youtube) { store.youtube = it; tabs.settingsChanged() }; "Make it yours" to "How the browser starts and searches" }
         else -> { rack.name(); rack.playing(); "Almost there" to "Two small things that are up to you" }
     }
     fun end() {

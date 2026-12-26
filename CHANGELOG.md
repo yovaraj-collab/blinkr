@@ -1,5 +1,11 @@
 # Change log
 
+## Blinkr 0.6.6 for Android
+
+- Fixes the empty strip at the bottom of many sites. Blinkr and the newest web engine of Android both kept space for the phone's own buttons, so a site's bottom bar sat too high. It now goes all the way down, in tabs and in installed sites
+- Fixes the same empty space at the top of some sites
+- In Android Auto you can ask for music by voice: Blinkr plays the open page that fits what you say
+
 ## Blinkr 0.6.5 for Android
 
 - Plays on in the background: music and the sound of videos go on when you leave Blinkr, use another tab or turn the screen off
